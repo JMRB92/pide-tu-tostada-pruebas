@@ -1,4 +1,4 @@
-const PREFIX="tostada-pruebas-gestion-",CACHE=PREFIX+'201-multicentro-1';
+const PREFIX="tostada-pruebas-gestion-",CACHE=PREFIX+'202-multicentro-1';
 const FILES=["./", "./index.html", "./style.css", "./core.js", "./tenant.js", "./firebase.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./admin.js", "./dialogs.js", "./seed.json", "./bootstrap.js", "./portal.js", "./portal-tools.js", "./multicenter.js", "./qr-local.js"];
 const scope=new URL(self.registration.scope);
 const allowed=new Set(FILES.map(p=>new URL(p,scope).href));
