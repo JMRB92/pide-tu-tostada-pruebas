@@ -2,7 +2,7 @@ name: Validación multicentro v2
 on:
   pull_request:
   push:
-    branches: [v2-multicentro]
+    branches: [v2-multicentro, main]
 permissions:
   contents: read
 jobs:
@@ -21,4 +21,5 @@ jobs:
       - run: |
           for f in gestion/*.js alumnado/*.js; do node --input-type=module --check < "$f"; done
       - run: npm install --no-audit --no-fund
+      - run: node --test tests/portal-tools.test.mjs
       - run: npm run test:rules

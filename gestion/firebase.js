@@ -8,7 +8,7 @@ export const ADMIN_UID='YvonyUCyvEbBs18WWf8MiAUwWYu2';
 import {auth,db} from './multicenter.js';
 export {auth,db};
 export {signInAnonymously,signInWithEmailAndPassword,onAuthStateChanged,signOut,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp};
-export const center=centerId(readCenterLink(location.hash)?.center||'tostada-pruebas-v129');
+export const center=centerId(new URLSearchParams(location.search).get('centro')||readCenterLink(location.hash)?.center||'tostada-pruebas-v129');
 export const ref=(...p)=>doc(db,...scopedPath(center,...p));
 export const col=(...p)=>collection(db,...scopedPath(center,...p));
 export async function sha(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('')}
