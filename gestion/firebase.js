@@ -5,13 +5,13 @@ import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromS
 import {initializeAppCheck,ReCaptchaV3Provider} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
 import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits} from './core.js';
 export const ADMIN_UID='YvonyUCyvEbBs18WWf8MiAUwWYu2';
-const app=initializeApp({apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:34b244d2513792c15ad3b2'}, 'tostada-gestion');
+const app=initializeApp({apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:34b244d2513792c15ad3b2'}, 'tostada-gestion-pruebas-v129');
 // Fill with the public reCAPTCHA v3 site key only after registering this web app in App Check.
 const APP_CHECK_SITE_KEY='';
 if(APP_CHECK_SITE_KEY)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
 export const auth=initializeAuth(app,{persistence:browserSessionPersistence}),db=getFirestore(app);
 export {signInAnonymously,signInWithEmailAndPassword,onAuthStateChanged,signOut,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp};
-export const center=centerId(readCenterLink(location.hash)?.center||LEGACY_CENTER);
+export const center=centerId('tostada-pruebas-v129');
 export const ref=(...p)=>doc(db,...scopedPath(center,...p));
 export const col=(...p)=>collection(db,...scopedPath(center,...p));
 export async function sha(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('')}
