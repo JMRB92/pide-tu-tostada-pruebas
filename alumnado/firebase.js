@@ -10,7 +10,7 @@ const APP_CHECK_SITE_KEY='';
 if(APP_CHECK_SITE_KEY)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
 export const auth=initializeAuth(app,{persistence:browserLocalPersistence}),db=getFirestore(app);
 export {signInAnonymously,signInWithEmailAndPassword,onAuthStateChanged,signOut,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp};
-export const center=centerId('tostada-pruebas-v129');
+export const center=centerId(readCenterLink(location.hash)?.center||'tostada-pruebas-v129');
 export const ref=(...p)=>doc(db,...scopedPath(center,...p));
 export const col=(...p)=>collection(db,...scopedPath(center,...p));
 export async function sha(s){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('')}

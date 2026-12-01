@@ -1,0 +1,13 @@
+{
+  "name": "pide-tu-tostada-v2-validation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --project demo-tostada-v2 --only firestore \"node --test tests/multicenter.rules.test.mjs\""
+  },
+  "devDependencies": {
+    "firebase": "11.10.0",
+    "@firebase/rules-unit-testing": "4.0.1",
+    "firebase-tools": "14.8.0"
+  }
+}

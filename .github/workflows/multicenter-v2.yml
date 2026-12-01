@@ -1,0 +1,24 @@
+name: Validación multicentro v2
+on:
+  pull_request:
+  push:
+    branches: [v2-multicentro]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          for f in gestion/*.js alumnado/*.js; do node --input-type=module --check < "$f"; done
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:rules
