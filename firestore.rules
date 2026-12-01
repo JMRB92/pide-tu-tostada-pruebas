@@ -1,0 +1,399 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signed(){return request.auth != null;}
+  function admin(){return signed() && request.auth.uid == 'YvonyUCyvEbBs18WWf8MiAUwWYu2';}
+  function p(c,id){return /databases/$(database)/documents/$(c)/$(id);}
+  function member(){return signed() && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.hash == get(/databases/$(database)/documents/config/private).data.hash;}
+  function hex(s){return s is string && s.matches('^[0-9a-f]{64}$');}
+  function day(d){return get(/databases/$(database)/documents/days/$(d)).data;}
+  function open(d){return d.open && !d.get('archiving',false) && !d.get('archived',false) && request.time >= d.opensAt && request.time < d.cutoffAt && d.revision == get(/databases/$(database)/documents/config/main).data.revision;}
+  function freshGrant(id){return get(/databases/$(database)/documents/orders/$(id)/grants/$(request.auth.uid)).data.at > request.time-duration.value(2,'m');}
+  // The client normalizes the declared identity. This is a practical anti-duplicate key,
+  // not proof of identity. No personal data is exposed in the quota collection.
+  function item(products,u,prices,i){let v=products[u[i]];return v.active==true && prices[i]==v.price;}
+  function basket(o,d){
+    let u=o.units;
+    let n=u.size();
+    let prices=o.initialPrices;
+    let products=d.products;
+    return u is list && prices is list && n>=1 && n<=5 && n<=d.limitUser && prices.size()==n
+      && item(products,u,prices,0)
+      && (n<2 || item(products,u,prices,1))
+      && (n<3 || item(products,u,prices,2))
+      && (n<4 || item(products,u,prices,3))
+      && (n<5 || item(products,u,prices,4));
+  }
+  function declaredPerson(o,d){let c=d.courses[o.course];return o.name is string && o.name.size()>0 && o.name.size()<=60 && o.surname is string && o.surname.size()>0 && o.surname.size()<=100 && c.active==true && o.group in c.groups && o.zone==c.zone && hex(o.identity) && o.quotaKey==o.date+'_'+o.identity;}
+  function noteOK(o,d){return o.notes is string && o.notes.size()<=200 && o.allergy is string && o.allergy.size()<=200 && (d.allergyEnabled || o.allergy=='');}
+  function cleanOrder(o){return o.prepared==[] && o.paid=={} && o.incident==false && o.incidentReason=='' && o.cancelled==false && o.cancelReason=='' && o.test==false;}
+  function createFields(o){return o.keys().hasOnly(['id','clientVersion','owner','date','zone','seq','name','surname','course','group','identity','quotaKey','units','initialPrices','notes','allergy','prepared','paid','incident','incidentReason','cancelled','cancelReason','createdAt','updatedAt','version','test']);}
+  // Every counter mutation must correspond to an actual order mutation in the same commit.
+  // The order rule checks ownership, grant, identity, dates, products and prices once.
+  function marked(c,k,id,v){let m=getAfter(/databases/$(database)/documents/$(c)/$(k)).data;return m.last==id&&m.lastVersion==v;}
+  function linked(o){return marked('limits',o.quotaKey,o.id,o.version)&&marked('daily',o.date,o.id,o.version);}
+  function oldOrder(id){return exists(/databases/$(database)/documents/orders/$(id))?get(/databases/$(database)/documents/orders/$(id)).data:null;}
+  function paired(id,old,o){return o.id==id&&o.updatedAt==request.time&&(old==null?o.version==1:o.version==old.version+1);}
+  function cap(after,before,limit){return after>=0&&(after<=before||limit==0||after<=limit);}
+  // Compute quantities from the two lists once; old products also present in the new list are not checked twice.
+  function productOK(k,b,a,prev,next,products,change){
+    let before=b.get(k,0);
+    let after=a.get(k,0);
+    let delta=change+prev.removeAll([k]).size()-next.removeAll([k]).size();
+    return after is int&&after==before+delta&&after>=0&&(delta<=0||products[k].limit==0||after<=products[k].limit);
+  }
+  function productListOK(units,b,a,prev,next,products){
+    let n=units.size();
+    let change=next.size()-prev.size();
+    return (n<=0||productOK(units[0],b,a,prev,next,products,change))&&(n<=1||productOK(units[1],b,a,prev,next,products,change))&&(n<=2||productOK(units[2],b,a,prev,next,products,change))&&(n<=3||productOK(units[3],b,a,prev,next,products,change))&&(n<=4||productOK(units[4],b,a,prev,next,products,change));
+  }
+  // Removed-only keys cannot receive new units. Avoid recalculating the new basket and
+  // its capacity for each removed product, especially when replacing a full basket.
+  function removedOK(k,b,a,prev){
+    let after=a.get(k,0);
+    return after is int && after>=0 && after==b.get(k,0)-prev.size()+prev.removeAll([k]).size();
+  }
+  function removedListOK(units,b,a,prev){
+    let n=units.size();
+    return (n<1||removedOK(units[0],b,a,prev))&&(n<2||removedOK(units[1],b,a,prev))&&(n<3||removedOK(units[2],b,a,prev))&&(n<4||removedOK(units[3],b,a,prev))&&(n<5||removedOK(units[4],b,a,prev))&&(n<6||removedOK(units[5],b,a,prev))&&(n<7||removedOK(units[6],b,a,prev))&&(n<8||removedOK(units[7],b,a,prev));
+  }
+  // Fast path: when each basket has unique product IDs, unchanged IDs have
+  // zero delta, and every added/removed ID has delta +1/-1. No repeated
+  // list scans are required. The exact general path handles repeated IDs.
+  function addedOne(k,b,a,products){
+    let after=a[k];
+    let limit=products[k].limit;
+    return after is int && after>=1 && after==b.get(k,0)+1 && (limit==0||after<=limit);
+  }
+  function removedOne(k,b,a){
+    let after=a[k];
+    return after is int && after>=0 && after==b[k]-1;
+  }
+  function addedUnique(u,b,a,products){
+    let n=u.size();
+    return (n<1||addedOne(u[0],b,a,products))&&(n<2||addedOne(u[1],b,a,products))&&(n<3||addedOne(u[2],b,a,products))&&(n<4||addedOne(u[3],b,a,products))&&(n<5||addedOne(u[4],b,a,products));
+  }
+  function removedUnique(u,b,a){
+    let n=u.size();
+    return (n<1||removedOne(u[0],b,a))&&(n<2||removedOne(u[1],b,a))&&(n<3||removedOne(u[2],b,a))&&(n<4||removedOne(u[3],b,a))&&(n<5||removedOne(u[4],b,a))&&(n<6||removedOne(u[5],b,a))&&(n<7||removedOne(u[6],b,a))&&(n<8||removedOne(u[7],b,a));
+  }
+  function uniqueDeltaOK(b,a,prev,next,products,removed){
+    let added=next.removeAll(prev);
+    return a.diff(b).affectedKeys().hasOnly(added.concat(removed))
+      && addedUnique(added,b,a,products) && removedUnique(removed,b,a);
+  }
+  function productCountersOK(b,a,prev,next,products,removed){
+    return prev.toSet().size()==prev.size() && next.toSet().size()==next.size()
+      ? uniqueDeltaOK(b,a,prev,next,products,removed)
+      : (a.diff(b).affectedKeys().hasOnly(next.concat(prev))
+          && (next.size()==0||productListOK(next,b,a,prev,next,products))
+          && (removed.size()==0||removedListOK(removed,b,a,prev)));
+  }
+  function countersOK(a,b,o,old,conf,prev,next){
+    let d=conf.date;
+    let oldESO=prev.size()>0&&old.zone=='ESO'?prev.size():0;
+    let oldCAF=prev.size()-oldESO;
+    let newESO=o.zone=='ESO'?next.size():0;
+    let newCAF=next.size()-newESO;
+    let bump=o.date==d&&(old==null||old.date!=d||old.zone!=o.zone);
+    return a.ESO==b.ESO+newESO-oldESO&&a.CAF==b.CAF+newCAF-oldCAF&&a.seqESO==b.seqESO+(bump&&o.zone=='ESO'?1:0)&&a.seqCAF==b.seqCAF+(bump&&o.zone=='CAF'?1:0)&&(o.date!=d||o.seq==(bump?a['seq'+o.zone]:old.seq))&&cap(a.ESO,b.ESO,conf.limitESO)&&cap(a.CAF,b.CAF,conf.limitCAF)&&cap(a.ESO+a.CAF,b.ESO+b.CAF,conf.limitDay);
+  }
+  function ledgerWrite(d){
+    let a=request.resource.data;
+    let b=resource==null?{'ESO':0,'CAF':0,'seqESO':0,'seqCAF':0,'products':{}}:resource.data;
+    let id=a.last;
+    let o=getAfter(/databases/$(database)/documents/orders/$(id)).data;
+    let old=oldOrder(id);
+    let conf=day(d);
+    let prev=old!=null&&old.date==d&&!old.cancelled?old.units:[];
+    let next=o.date==d&&!o.cancelled?o.units:[];
+    let removed=prev.removeAll(next);
+    return a.keys().hasOnly(['ESO','CAF','seqESO','seqCAF','products','last','lastVersion'])&&prev.size()<=8&&next.size()<=5&&paired(id,old,o)&&a.lastVersion==o.version&&(o.date==d||(old!=null&&old.date==d))&&countersOK(a,b,o,old,conf,prev,next)&&a.products is map&&productCountersOK(b.products,a.products,prev,next,conf.products,removed);
+  }
+  function quotaWrite(k){
+    let a=request.resource.data;
+    let id=a.last;
+    let o=getAfter(/databases/$(database)/documents/orders/$(id)).data;
+    let old=oldOrder(id);
+    let before=resource==null?0:resource.data.used;
+    let removed=old!=null&&!old.cancelled&&old.quotaKey==k?old.units.size():0;
+    let added=!o.cancelled&&o.quotaKey==k?o.units.size():0;
+    return a.keys().hasOnly(['used','last','lastVersion'])&&a.used is int&&paired(id,old,o)&&a.lastVersion==o.version&&(o.quotaKey==k||(old!=null&&old.quotaKey==k))&&a.used==before+added-removed&&a.used>=0&&(added<=removed||(a.used<=5&&a.used<=day(o.date).limitUser));
+  }
+  function createOrder(id){
+    let o=request.resource.data;
+    let d=day(o.date);
+    return o.id==id && id.matches('^[0-9a-f]{32}$') && o.owner==request.auth.uid
+      && o.clientVersion=='1.08' && o.version==1 && o.createdAt==request.time && o.updatedAt==request.time
+      && o.seq is int && o.seq>0 && createFields(o) && cleanOrder(o)
+      && open(d) && declaredPerson(o,d) && noteOK(o,d) && basket(o,d)
+      && linked(o) && existsAfter(/databases/$(database)/documents/privateOrders/$(id));
+  }
+  function editOrder(id){
+    let old=resource.data;
+    let o=request.resource.data;
+    let d=day(old.date);
+    let nd=o.date==old.date?d:day(o.date);
+    let changes=o.diff(old).affectedKeys();
+    return !old.cancelled && old.paid=={} && !d.get('archived',false) && !d.get('archiving',false)
+      && freshGrant(id) && request.time<old.createdAt+duration.value(d.editMinutes,'m') && request.time<d.editAt
+      && o.clientVersion=='1.08' && o.version==old.version+1 && o.updatedAt==request.time
+      && ((o.cancelled==true && o.cancelReason=='Alumno' && changes.hasOnly(['cancelled','cancelReason','version','updatedAt','clientVersion']))
+        || (changes.hasOnly(['clientVersion','date','zone','seq','quotaKey','units','initialPrices','notes','allergy','updatedAt','version','prepared'])
+          && o.prepared==[] && o.seq is int && o.seq>0 && open(nd) && request.time<nd.editAt
+          && declaredPerson(o,nd) && noteOK(o,nd) && basket(o,nd)))
+      && linked(o)
+      && (old.date==o.date || marked('daily',old.date,id,o.version))
+      && (old.quotaKey==o.quotaKey || marked('limits',old.quotaKey,id,o.version));
+  }
+  function privateCreate(id){
+    let h=request.resource.data.hash;
+    let o=getAfter(p('orders',id)).data;
+    return request.resource.data.keys().hasOnly(['hash'])&&hex(h)&&!exists(p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(p('recovery',h)).data.id==id;
+  }
+  function recoveryCreate(hash){
+    let id=request.resource.data.id;
+    let o=getAfter(p('orders',id)).data;
+    return hex(hash)&&request.resource.data.keys().hasOnly(['id'])&&!exists(p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(p('privateOrders',id)).data.hash==hash;
+  }
+  match /system/status {allow get: if true; allow write: if admin();}
+  match /system/studentReady {allow get: if true; allow write: if admin();}
+  match /system/access {allow get: if admin()||member(); allow write: if admin();}
+  match /config/{id}{allow read,write: if admin();}
+  match /members/{uid}{allow get: if admin()||(signed()&&request.auth.uid==uid);allow list,delete: if admin();allow create,update: if admin()||(signed()&&request.auth.uid==uid&&request.resource.data.keys().hasOnly(['hash','createdAt'])&&hex(request.resource.data.hash)&&request.resource.data.hash==get(p('config','private')).data.hash&&request.resource.data.createdAt==request.time);}
+  match /days/{id}{allow get: if admin()||member();allow list,write: if admin();}
+  match /daily/{id}{allow get: if admin()||member();allow list,delete: if admin();allow create: if admin()||(resource==null&&signed()&&ledgerWrite(id));allow update: if admin()||(resource!=null&&signed()&&ledgerWrite(id));}
+  match /limits/{id}{allow get: if admin()||member();allow list,delete: if admin();allow create: if admin()||(resource==null&&signed()&&quotaWrite(id));allow update: if admin()||(resource!=null&&signed()&&quotaWrite(id));}
+  match /orders/{id}{allow get: if admin()||(member()&&(resource==null||resource.data.owner==request.auth.uid||freshGrant(id)));allow list,delete: if admin();allow create: if admin()||(resource==null&&member()&&createOrder(id));allow update: if admin()||(resource!=null&&member()&&editOrder(id));
+    match /grants/{uid}{allow get: if admin();allow list,delete: if admin();allow create,update: if admin()||(member()&&uid==request.auth.uid&&request.resource.data.keys().hasOnly(['hash','at'])&&hex(request.resource.data.hash)&&request.resource.data.at==request.time&&request.resource.data.hash==get(p('privateOrders',id)).data.hash);}}
+  match /privateOrders/{id}{allow read,delete,update: if admin();allow create: if admin()||(signed()&&privateCreate(id));}
+  match /recovery/{hash}{allow get: if admin()||(member()&&hex(hash));allow list,update,delete: if admin();allow create: if admin()||(signed()&&recoveryCreate(hash));}
+  match /statistics/{id}{allow read,write: if admin();}
+  match /maintenance/{id}{allow read,write: if admin();}
+  match /testOrders/{id}{allow read,write: if admin();}
+  // v2: el directorio público contiene exclusivamente datos de identificación del centro.
+  function centerKey(v){return v is string && v.matches('^[a-z0-9][a-z0-9-]{1,63}$');}
+  function aliasKey(v){return v is string && v.matches('^[a-z0-9][a-z0-9._-]{2,39}$');}
+  function directoryOK(v){return v.keys().hasOnly(['name','active','demo','city','province']) && v.name is string && v.name.size()>0 && v.name.size()<=150 && v.active is bool && v.get('demo',false) is bool && v.get('city','') is string && v.get('province','') is string;}
+  match /centerDirectory/{centerId}{
+    allow get,list: if admin() || resource.data.active==true;
+    allow create,update: if admin() && centerKey(centerId) && directoryOK(request.resource.data);
+    allow delete: if false;
+  }
+  match /centerDetails/{centerId}{
+    allow read: if admin();
+    allow create,update: if admin() && centerKey(centerId) && request.resource.data.keys().hasOnly(['address','phone','commercialName','createdAt','adminUid']);
+    allow delete: if false;
+  }
+  function accountPath(uid){return /databases/$(database)/documents/staffAccounts/$(uid);}
+  function aliasPath(name){return /databases/$(database)/documents/staffAliases/$(name);}
+  function passwordSession(){return signed() && request.auth.token.firebase.sign_in_provider=='password';}
+  function accountOK(v){return v.keys().hasOnly(['center','role','active','email','username','name','mustChange']) && centerKey(v.center) && v.role=='admin' && v.active is bool && v.email is string && v.email.size()>0 && v.email.size()<=254 && aliasKey(v.username) && v.name is string && v.mustChange is bool;}
+  function aliasOK(v){return v.keys().hasOnly(['uid','email']) && v.uid is string && v.email is string && v.email.size()>0 && v.email.size()<=254;}
+  function selfAccountChange(uid){
+    let before=resource.data;
+    let next=request.resource.data;
+    return passwordSession() && request.auth.uid==uid && before.active==true && accountOK(next)
+      && next.diff(before).affectedKeys().hasOnly(['username','mustChange'])
+      && (next.mustChange==before.mustChange || (before.mustChange==true && next.mustChange==false))
+      && (next.username==before.username || (!existsAfter(aliasPath(before.username)) && getAfter(aliasPath(next.username)).data.uid==uid && getAfter(aliasPath(next.username)).data.email==before.email));
+  }
+  match /staffAccounts/{uid}{
+    allow get: if admin() || (signed() && request.auth.uid==uid);
+    allow list: if admin();
+    allow create: if admin() && accountOK(request.resource.data);
+    allow update: if (admin() && accountOK(request.resource.data)) || selfAccountChange(uid);
+    allow delete: if admin();
+  }
+  function ownAliasCreate(name){
+    let v=request.resource.data;
+    let a=getAfter(accountPath(request.auth.uid)).data;
+    return a.active==true && a.role=='admin' && a.username==name && v.uid==request.auth.uid && v.email==a.email;
+  }
+  match /staffAliases/{name}{
+    // No exponer el correo real de un responsable a visitantes sin autenticar.
+    allow get: if admin() || (passwordSession() && (resource==null || resource.data.uid==request.auth.uid));
+    allow list: if admin();
+    allow create: if aliasKey(name) && aliasOK(request.resource.data) && (admin() || (passwordSession() && ownAliasCreate(name)));
+    allow update: if admin() && aliasKey(name) && aliasOK(request.resource.data);
+    allow delete: if admin() || (passwordSession() && resource.data.uid==request.auth.uid && getAfter(accountPath(request.auth.uid)).data.active==true && getAfter(accountPath(request.auth.uid)).data.username!=name);
+  }
+  // Las reglas raíz anteriores se conservan; las mismas invariantes de pedidos
+  // se aplican de forma independiente a cada identificador de centro.
+  match /centers/{centerId} {
+    function test_centerActive(){return get(/databases/$(database)/documents/centerDirectory/$(centerId)).data.active == true;}
+    function test_signed(){return signed() && test_centerActive();}
+    function test_staff(){let account=get(/databases/$(database)/documents/staffAccounts/$(request.auth.uid)).data;return account.active==true && account.role=='admin' && account.center==centerId;}
+    function test_admin(){return admin() || (signed() && request.auth.token.firebase.sign_in_provider=='password' && test_centerActive() && test_staff());}
+    function test_p(c,id){return /databases/$(database)/documents/centers/$(centerId)/$(c)/$(id);}
+    function test_member(){return test_signed() && get(/databases/$(database)/documents/centers/$(centerId)/members/$(request.auth.uid)).data.hash == get(/databases/$(database)/documents/centers/$(centerId)/config/private).data.hash;}
+    function test_hex(s){return s is string && s.matches('^[0-9a-f]{64}$');}
+    function test_day(d){return get(/databases/$(database)/documents/centers/$(centerId)/days/$(d)).data;}
+    function test_open(d){return d.open && !d.get('archiving',false) && !d.get('archived',false) && request.time >= d.opensAt && request.time < d.cutoffAt && d.revision == get(/databases/$(database)/documents/centers/$(centerId)/config/main).data.revision;}
+    function test_freshGrant(id){return get(/databases/$(database)/documents/centers/$(centerId)/orders/$(id)/grants/$(request.auth.uid)).data.at > request.time-duration.value(2,'m');}
+    // The client normalizes the declared identity. This is a practical anti-duplicate key,
+    // not proof of identity. No personal data is exposed in the quota collection.
+    function test_item(products,u,prices,i){let v=products[u[i]];return v.active==true && prices[i]==v.price;}
+    function test_basket(o,d){
+      let u=o.units;
+      let n=u.size();
+      let prices=o.initialPrices;
+      let products=d.products;
+      return u is list && prices is list && n>=1 && n<=5 && n<=d.limitUser && prices.size()==n
+        && test_item(products,u,prices,0)
+        && (n<2 || test_item(products,u,prices,1))
+        && (n<3 || test_item(products,u,prices,2))
+        && (n<4 || test_item(products,u,prices,3))
+        && (n<5 || test_item(products,u,prices,4));
+    }
+    function test_declaredPerson(o,d){let c=d.courses[o.course];return o.name is string && o.name.size()>0 && o.name.size()<=60 && o.surname is string && o.surname.size()>0 && o.surname.size()<=100 && c.active==true && o.group in c.groups && o.zone==c.zone && test_hex(o.identity) && o.quotaKey==o.date+'_'+o.identity;}
+    function test_noteOK(o,d){return o.notes is string && o.notes.size()<=200 && o.allergy is string && o.allergy.size()<=200 && (d.allergyEnabled || o.allergy=='');}
+    function test_cleanOrder(o){return o.prepared==[] && o.paid=={} && o.incident==false && o.incidentReason=='' && o.cancelled==false && o.cancelReason=='' && o.test==false;}
+    function test_createFields(o){return o.keys().hasOnly(['id','clientVersion','owner','date','zone','seq','name','surname','course','group','identity','quotaKey','units','initialPrices','notes','allergy','prepared','paid','incident','incidentReason','cancelled','cancelReason','createdAt','updatedAt','version','test']);}
+    // Every counter mutation must correspond to an actual order mutation in the same commit.
+    // The order rule checks ownership, grant, identity, dates, products and prices once.
+    function test_marked(c,k,id,v){let m=getAfter(/databases/$(database)/documents/centers/$(centerId)/$(c)/$(k)).data;return m.last==id&&m.lastVersion==v;}
+    function test_linked(o){return test_marked('limits',o.quotaKey,o.id,o.version)&&test_marked('daily',o.date,o.id,o.version);}
+    function test_oldOrder(id){return exists(/databases/$(database)/documents/centers/$(centerId)/orders/$(id))?get(/databases/$(database)/documents/centers/$(centerId)/orders/$(id)).data:null;}
+    function test_paired(id,old,o){return o.id==id&&o.updatedAt==request.time&&(old==null?o.version==1:o.version==old.version+1);}
+    function test_cap(after,before,limit){return after>=0&&(after<=before||limit==0||after<=limit);}
+    // Compute quantities from the two lists once; old products also present in the new list are not checked twice.
+    function test_productOK(k,b,a,prev,next,products,change){
+      let before=b.get(k,0);
+      let after=a.get(k,0);
+      let delta=change+prev.removeAll([k]).size()-next.removeAll([k]).size();
+      return after is int&&after==before+delta&&after>=0&&(delta<=0||products[k].limit==0||after<=products[k].limit);
+    }
+    function test_productListOK(units,b,a,prev,next,products){
+      let n=units.size();
+      let change=next.size()-prev.size();
+      return (n<=0||test_productOK(units[0],b,a,prev,next,products,change))&&(n<=1||test_productOK(units[1],b,a,prev,next,products,change))&&(n<=2||test_productOK(units[2],b,a,prev,next,products,change))&&(n<=3||test_productOK(units[3],b,a,prev,next,products,change))&&(n<=4||test_productOK(units[4],b,a,prev,next,products,change));
+    }
+    // Removed-only keys cannot receive new units. Avoid recalculating the new basket and
+    // its capacity for each removed product, especially when replacing a full basket.
+    function test_removedOK(k,b,a,prev){
+      let after=a.get(k,0);
+      return after is int && after>=0 && after==b.get(k,0)-prev.size()+prev.removeAll([k]).size();
+    }
+    function test_removedListOK(units,b,a,prev){
+      let n=units.size();
+      return (n<1||test_removedOK(units[0],b,a,prev))&&(n<2||test_removedOK(units[1],b,a,prev))&&(n<3||test_removedOK(units[2],b,a,prev))&&(n<4||test_removedOK(units[3],b,a,prev))&&(n<5||test_removedOK(units[4],b,a,prev))&&(n<6||test_removedOK(units[5],b,a,prev))&&(n<7||test_removedOK(units[6],b,a,prev))&&(n<8||test_removedOK(units[7],b,a,prev));
+    }
+    // Fast path: when each basket has unique product IDs, unchanged IDs have
+    // zero delta, and every added/removed ID has delta +1/-1. No repeated
+    // list scans are required. The exact general path handles repeated IDs.
+    function test_addedOne(k,b,a,products){
+      let after=a[k];
+      let limit=products[k].limit;
+      return after is int && after>=1 && after==b.get(k,0)+1 && (limit==0||after<=limit);
+    }
+    function test_removedOne(k,b,a){
+      let after=a[k];
+      return after is int && after>=0 && after==b[k]-1;
+    }
+    function test_addedUnique(u,b,a,products){
+      let n=u.size();
+      return (n<1||test_addedOne(u[0],b,a,products))&&(n<2||test_addedOne(u[1],b,a,products))&&(n<3||test_addedOne(u[2],b,a,products))&&(n<4||test_addedOne(u[3],b,a,products))&&(n<5||test_addedOne(u[4],b,a,products));
+    }
+    function test_removedUnique(u,b,a){
+      let n=u.size();
+      return (n<1||test_removedOne(u[0],b,a))&&(n<2||test_removedOne(u[1],b,a))&&(n<3||test_removedOne(u[2],b,a))&&(n<4||test_removedOne(u[3],b,a))&&(n<5||test_removedOne(u[4],b,a))&&(n<6||test_removedOne(u[5],b,a))&&(n<7||test_removedOne(u[6],b,a))&&(n<8||test_removedOne(u[7],b,a));
+    }
+    function test_uniqueDeltaOK(b,a,prev,next,products,removed){
+      let added=next.removeAll(prev);
+      return a.diff(b).affectedKeys().hasOnly(added.concat(removed))
+        && test_addedUnique(added,b,a,products) && test_removedUnique(removed,b,a);
+    }
+    function test_productCountersOK(b,a,prev,next,products,removed){
+      return prev.toSet().size()==prev.size() && next.toSet().size()==next.size()
+        ? test_uniqueDeltaOK(b,a,prev,next,products,removed)
+        : (a.diff(b).affectedKeys().hasOnly(next.concat(prev))
+            && (next.size()==0||test_productListOK(next,b,a,prev,next,products))
+            && (removed.size()==0||test_removedListOK(removed,b,a,prev)));
+    }
+    function test_countersOK(a,b,o,old,conf,prev,next){
+      let d=conf.date;
+      let oldESO=prev.size()>0&&old.zone=='ESO'?prev.size():0;
+      let oldCAF=prev.size()-oldESO;
+      let newESO=o.zone=='ESO'?next.size():0;
+      let newCAF=next.size()-newESO;
+      let bump=o.date==d&&(old==null||old.date!=d||old.zone!=o.zone);
+      return a.ESO==b.ESO+newESO-oldESO&&a.CAF==b.CAF+newCAF-oldCAF&&a.seqESO==b.seqESO+(bump&&o.zone=='ESO'?1:0)&&a.seqCAF==b.seqCAF+(bump&&o.zone=='CAF'?1:0)&&(o.date!=d||o.seq==(bump?a['seq'+o.zone]:old.seq))&&test_cap(a.ESO,b.ESO,conf.limitESO)&&test_cap(a.CAF,b.CAF,conf.limitCAF)&&test_cap(a.ESO+a.CAF,b.ESO+b.CAF,conf.limitDay);
+    }
+    function test_ledgerWrite(d){
+      let a=request.resource.data;
+      let b=resource==null?{'ESO':0,'CAF':0,'seqESO':0,'seqCAF':0,'products':{}}:resource.data;
+      let id=a.last;
+      let o=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id)).data;
+      let old=test_oldOrder(id);
+      let conf=test_day(d);
+      let prev=old!=null&&old.date==d&&!old.cancelled?old.units:[];
+      let next=o.date==d&&!o.cancelled?o.units:[];
+      let removed=prev.removeAll(next);
+      return a.keys().hasOnly(['ESO','CAF','seqESO','seqCAF','products','last','lastVersion'])&&prev.size()<=8&&next.size()<=5&&test_paired(id,old,o)&&a.lastVersion==o.version&&(o.date==d||(old!=null&&old.date==d))&&test_countersOK(a,b,o,old,conf,prev,next)&&a.products is map&&test_productCountersOK(b.products,a.products,prev,next,conf.products,removed);
+    }
+    function test_quotaWrite(k){
+      let a=request.resource.data;
+      let id=a.last;
+      let o=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id)).data;
+      let old=test_oldOrder(id);
+      let before=resource==null?0:resource.data.used;
+      let removed=old!=null&&!old.cancelled&&old.quotaKey==k?old.units.size():0;
+      let added=!o.cancelled&&o.quotaKey==k?o.units.size():0;
+      return a.keys().hasOnly(['used','last','lastVersion'])&&a.used is int&&test_paired(id,old,o)&&a.lastVersion==o.version&&(o.quotaKey==k||(old!=null&&old.quotaKey==k))&&a.used==before+added-removed&&a.used>=0&&(added<=removed||(a.used<=5&&a.used<=test_day(o.date).limitUser));
+    }
+    function test_createOrder(id){
+      let o=request.resource.data;
+      let d=test_day(o.date);
+      return o.id==id && id.matches('^[0-9a-f]{32}$') && o.owner==request.auth.uid
+        && o.clientVersion=='1.08' && o.version==1 && o.createdAt==request.time && o.updatedAt==request.time
+        && o.seq is int && o.seq>0 && test_createFields(o) && test_cleanOrder(o)
+        && test_open(d) && test_declaredPerson(o,d) && test_noteOK(o,d) && test_basket(o,d)
+        && test_linked(o) && existsAfter(/databases/$(database)/documents/centers/$(centerId)/privateOrders/$(id));
+    }
+    function test_editOrder(id){
+      let old=resource.data;
+      let o=request.resource.data;
+      let d=test_day(old.date);
+      let nd=o.date==old.date?d:test_day(o.date);
+      let changes=o.diff(old).affectedKeys();
+      return !old.cancelled && old.paid=={} && !d.get('archived',false) && !d.get('archiving',false)
+        && test_freshGrant(id) && request.time<old.createdAt+duration.value(d.editMinutes,'m') && request.time<d.editAt
+        && o.clientVersion=='1.08' && o.version==old.version+1 && o.updatedAt==request.time
+        && ((o.cancelled==true && o.cancelReason=='Alumno' && changes.hasOnly(['cancelled','cancelReason','version','updatedAt','clientVersion']))
+          || (changes.hasOnly(['clientVersion','date','zone','seq','quotaKey','units','initialPrices','notes','allergy','updatedAt','version','prepared'])
+            && o.prepared==[] && o.seq is int && o.seq>0 && test_open(nd) && request.time<nd.editAt
+            && test_declaredPerson(o,nd) && test_noteOK(o,nd) && test_basket(o,nd)))
+        && test_linked(o)
+        && (old.date==o.date || test_marked('daily',old.date,id,o.version))
+        && (old.quotaKey==o.quotaKey || test_marked('limits',old.quotaKey,id,o.version));
+    }
+    function test_privateCreate(id){
+      let h=request.resource.data.hash;
+      let o=getAfter(test_p('orders',id)).data;
+      return request.resource.data.keys().hasOnly(['hash'])&&test_hex(h)&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('recovery',h)).data.id==id;
+    }
+    function test_recoveryCreate(hash){
+      let id=request.resource.data.id;
+      let o=getAfter(test_p('orders',id)).data;
+      return test_hex(hash)&&request.resource.data.keys().hasOnly(['id'])&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('privateOrders',id)).data.hash==hash;
+    }
+    match /system/status {allow get: if admin() || test_centerActive(); allow write: if test_admin();}
+    match /system/studentReady {allow get: if admin() || test_centerActive(); allow write: if test_admin();}
+    match /system/access {allow get: if test_admin()||test_member(); allow write: if test_admin();}
+    match /config/{id}{allow read,write: if test_admin();}
+    match /members/{uid}{allow get: if test_admin()||(test_signed()&&request.auth.uid==uid);allow list,delete: if test_admin();allow create,update: if test_admin()||(test_signed()&&request.auth.uid==uid&&request.resource.data.keys().hasOnly(['hash','createdAt'])&&test_hex(request.resource.data.hash)&&request.resource.data.hash==get(test_p('config','private')).data.hash&&request.resource.data.createdAt==request.time);}
+    match /days/{id}{allow get: if test_admin()||test_member();allow list,write: if test_admin();}
+    match /daily/{id}{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&test_signed()&&test_ledgerWrite(id));allow update: if test_admin()||(resource!=null&&test_signed()&&test_ledgerWrite(id));}
+    match /limits/{id}{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&test_signed()&&test_quotaWrite(id));allow update: if test_admin()||(resource!=null&&test_signed()&&test_quotaWrite(id));}
+    match /orders/{id}{allow get: if test_admin()||(test_member()&&(resource==null||resource.data.owner==request.auth.uid||test_freshGrant(id)));allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&test_member()&&test_createOrder(id));allow update: if test_admin()||(resource!=null&&test_member()&&test_editOrder(id));
+      match /grants/{uid}{allow get: if test_admin();allow list,delete: if test_admin();allow create,update: if test_admin()||(test_member()&&uid==request.auth.uid&&request.resource.data.keys().hasOnly(['hash','at'])&&test_hex(request.resource.data.hash)&&request.resource.data.at==request.time&&request.resource.data.hash==get(test_p('privateOrders',id)).data.hash);}}
+    match /privateOrders/{id}{allow read,delete,update: if test_admin();allow create: if test_admin()||(test_signed()&&test_privateCreate(id));}
+    match /recovery/{hash}{allow get: if test_admin()||(test_member()&&test_hex(hash));allow list,update,delete: if test_admin();allow create: if test_admin()||(test_signed()&&test_recoveryCreate(hash));}
+    match /statistics/{id}{allow read,write: if test_admin();}
+    match /maintenance/{id}{allow read,write: if test_admin();}
+    match /testOrders/{id}{allow read,write: if test_admin();}
+  }
+  match /{document=**}{allow read,write: if false;}
+ }
+}
