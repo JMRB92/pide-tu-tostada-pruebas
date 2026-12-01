@@ -8,6 +8,7 @@ export const today=(d=new Date())=>{const p=Object.fromEntries(new Intl.DateTime
 export function addDays(d,n){const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
 export function localInstant(day,hm='00:00'){const guess=new Date(`${day}T${hm}:00Z`); const f=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}); const p=Object.fromEntries(f.formatToParts(guess).map(x=>[x.type,x.value])); const local=Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`);return new Date(2*guess.getTime()-local)}
 export const dayLabel=d=>d?d.split('-').reverse().join('/'):'—';
+export const shortOrderCode=id=>{const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';let n=0;for(const c of String(id||''))n=(Math.imul(n,31)+c.charCodeAt(0))>>>0;let v='';for(let i=0;i<5;i++){v=alphabet[n%36]+v;n=Math.floor(n/36)}return v};
 export const code=o=>`${o.zone}-${String(o.seq).padStart(3,'0')}`;
 export const normal=s=>s.toLowerCase().replace(/[áàäâ]/g,'a').replace(/[éèëê]/g,'e').replace(/[íìïî]/g,'i').replace(/[óòöô]/g,'o').replace(/[úùüû]/g,'u').replace(/\s+/g,'');
 export const identity=(n,a,c,g)=>normal(n)+'|'+normal(a)+'|'+c+'|'+g;
