@@ -1,4 +1,4 @@
-const PREFIX="tostada-pruebas-alumnado-",CACHE=PREFIX+'130-pruebas-1';
+const PREFIX="tostada-pruebas-alumnado-",CACHE=PREFIX+'200-multicentro-1';
 const FILES=["./", "./index.html", "./style.css", "./core.js", "./tenant.js", "./firebase.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./student.js", "./michel.webp", "./bootstrap.js", "./qr-local.js"];
 const scope=new URL(self.registration.scope);
 const allowed=new Set(FILES.map(p=>new URL(p,scope).href));
