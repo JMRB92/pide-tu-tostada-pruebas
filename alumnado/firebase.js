@@ -9,8 +9,7 @@ import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapac
 const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
 const app=initializeApp({apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:localDevelopment?'demo-tostada-v2':'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:71c638405997a74c5ad3b2'}, 'tostada-alumnado-pruebas-v129');
 const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
-if(APP_CHECK_SITE_KEY)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
-else if(!localDevelopment)throw new Error('App Check no está configurado. Registra esta aplicación web y define __TPT_APP_CHECK_SITE_KEY__ antes de utilizar Alumnado.');
+if(!localDevelopment){if(!APP_CHECK_SITE_KEY)throw new Error('App Check no está configurado. Registra esta aplicación web y define __TPT_APP_CHECK_SITE_KEY__ antes de utilizar Alumnado.');initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});}
 export const auth=initializeAuth(app,{persistence:browserLocalPersistence}),db=getFirestore(app);
 if(localDevelopment){
  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
