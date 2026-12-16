@@ -120,6 +120,28 @@ test('100 alumnos crean pedidos autenticados y dos envíos simultáneos se aísl
   assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE)))).size,100);
 });
 
+test('un alumno cancela su pedido con concesión temporal y contadores atómicos',async()=>{
+  const uid='load-student-001',db=studentDb(uid),id=(2).toString(16).padStart(32,'0'),identity=(2).toString(16).padStart(64,'0');
+  const hash=identity,orderRef=scoped(db,'orders',id),dailyRef=scoped(db,'daily',DATE),quotaRef=scoped(db,'limits',DATE+'_'+identity);
+  await setDoc(scoped(db,'orders',id,'grants',uid),{hash,at:serverTimestamp()});
+  await runTransaction(db,async tx=>{
+    const [orderSnap,dailySnap,quotaSnap]=await Promise.all([tx.get(orderRef),tx.get(dailyRef),tx.get(quotaRef)]);
+    assert.ok(orderSnap.exists()&&dailySnap.exists()&&quotaSnap.exists());
+    const order=orderSnap.data(),ledger=dailySnap.data(),quota=quotaSnap.data();
+    assert.equal(order.owner,uid);
+    tx.set(orderRef,{...order,cancelled:true,cancelReason:'Alumno',version:order.version+1,updatedAt:serverTimestamp()});
+    tx.set(dailyRef,{...ledger,ESO:ledger.ESO-1,products:{...ledger.products,tostada:ledger.products.tostada-1},last:id,lastVersion:order.version+1});
+    tx.set(quotaRef,{...quota,used:quota.used-1,last:id,lastVersion:order.version+1});
+  },{maxAttempts:5});
+  const admin=env.authenticatedContext(SUPER).firestore();
+  const cancelled=await getDoc(scoped(admin,'orders',id));
+  assert.equal(cancelled.data().cancelled,true);
+  assert.equal(cancelled.data().cancelReason,'Alumno');
+  assert.equal((await getDoc(scoped(admin,'daily',DATE))).data().ESO,99);
+  assert.equal((await getDoc(scoped(admin,'limits',DATE+'_'+identity))).data().used,0);
+  assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE)))).size,100);
+});
+
 test('dos pedidos simultáneos de la misma jornada conservan los contadores atómicos en el emulador',async()=>{
   // Este probe desactiva reglas solo para aislar la contención Firestore; las reglas de acceso se prueban aparte.
   let results;
