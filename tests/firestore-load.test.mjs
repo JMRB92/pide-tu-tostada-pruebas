@@ -121,6 +121,7 @@ test('100 alumnos crean pedidos autenticados y dos envíos simultáneos se aísl
 });
 
 test('dos pedidos simultáneos de la misma jornada conservan los contadores atómicos en el emulador',async()=>{
+  // Este probe desactiva reglas solo para aislar la contención Firestore; las reglas de acceso se prueban aparte.
   let results;
   await env.withSecurityRulesDisabled(async context=>{
     const db=context.firestore();
