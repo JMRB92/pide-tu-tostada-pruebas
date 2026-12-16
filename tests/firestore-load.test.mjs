@@ -232,6 +232,7 @@ test('cuatro responsables concurrentes no sobrescriben la misma versión de un p
   const paid=await getDoc(orderRef);
   assert.deepEqual(paid.data().paid,{'0':150});
   assert.equal(paid.data().deliveredAt!=null,true);
+  assert.equal(paid.data().lastPaymentAt!=null,true);
   assert.equal(paid.data().paymentHistory.length,1);
   assert.match(paid.data().paymentHistory[0].by,/^load-staff-[0-3]$/);
 });
