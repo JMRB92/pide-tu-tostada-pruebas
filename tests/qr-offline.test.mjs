@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
 import {orderQr,parseOrderQr} from '../gestion/tenant.js';
 
 test('el lector QR se carga desde un archivo local y sin CDN',async()=>{
