@@ -21,4 +21,6 @@ test('App Check falla de forma explícita fuera del desarrollo local si falta la
   }
   assert.match(provisioning,/window\.__TPT_APP_CHECK_SITE_KEY__/);
   assert.match(student,/window\.__TPT_APP_CHECK_SITE_KEY__/);
+  assert.match(provisioning,/connectAuthEmulator\(a,'http:\/\/127\.0\.0\.1:9099'/);
+  assert.match(provisioning,/initializeAppCheck\(secondary/);
 });
