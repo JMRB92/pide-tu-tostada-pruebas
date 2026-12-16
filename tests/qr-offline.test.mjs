@@ -14,7 +14,7 @@ test('el lector QR se carga desde un archivo local y sin CDN',async()=>{
   assert.doesNotMatch(html,/jsdelivr\.net\/npm\/jsqr/i);
   const sw=readFileSync('gestion/sw.js','utf8');
   assert.match(sw,/"\.\/jsqr-local\.js"/);
-  assert.match(readFileSync('gestion/admin.js','utf8'),/id="qrImage" type="file" accept="image\\/\\*"/);
+  assert.ok(readFileSync('gestion/admin.js','utf8').includes('id="qrImage" type="file" accept="image/*"'));
 });
 
 test('el generador QR local y el lector comparten el contrato de centro y pedido',()=>{
