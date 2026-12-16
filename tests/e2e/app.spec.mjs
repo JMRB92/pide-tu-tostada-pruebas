@@ -20,6 +20,7 @@ test('alumnado selecciona centro y muestra el acceso protegido en móvil', async
   await page.getByRole('button', { name: 'Centro E2E' }).click();
   await expect(page.getByRole('heading', { name: 'Acceso al alumnado' })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#accessCode')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cambiar centro' })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
 });
