@@ -70,5 +70,5 @@ test('el QR cargado desde imagen pasa por el decodificador local', async ({ page
   const buffer = Buffer.from(dataUrl.split(',')[1], 'base64');
   await page.locator('#qrImage').setInputFiles({ name: 'pedido-qr.png', mimeType: 'image/png', buffer });
   await expect(page.locator('#toast')).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator('#toast')).toContainText('Pedido no encontrado');
+  await expect(page.locator('#toast')).toContainText('Pedido no disponible.');
 });
