@@ -83,11 +83,9 @@ service cloud.firestore {
       && addedUnique(added,b,a,products) && removedUnique(removed,b,a);
   }
   function productCountersOK(b,a,prev,next,products,removed){
-    return prev.toSet().size()==prev.size() && next.toSet().size()==next.size()
-      ? uniqueDeltaOK(b,a,prev,next,products,removed)
-      : (a.diff(b).affectedKeys().hasOnly(next.concat(prev))
-          && (next.size()==0||productListOK(next,b,a,prev,next,products))
-          && (removed.size()==0||removedListOK(removed,b,a,prev)));
+    return a.diff(b).affectedKeys().hasOnly(next.concat(prev))
+      && (next.size()==0||productListOK(next,b,a,prev,next,products))
+      && (removed.size()==0||removedListOK(removed,b,a,prev));
   }
   function countersOK(a,b,o,old,conf,prev,next){
     let d=conf.date;
@@ -305,11 +303,9 @@ service cloud.firestore {
         && test_addedUnique(added,b,a,products) && test_removedUnique(removed,b,a);
     }
     function test_productCountersOK(b,a,prev,next,products,removed){
-      return prev.toSet().size()==prev.size() && next.toSet().size()==next.size()
-        ? test_uniqueDeltaOK(b,a,prev,next,products,removed)
-        : (a.diff(b).affectedKeys().hasOnly(next.concat(prev))
-            && (next.size()==0||test_productListOK(next,b,a,prev,next,products))
-            && (removed.size()==0||test_removedListOK(removed,b,a,prev)));
+      return a.diff(b).affectedKeys().hasOnly(next.concat(prev))
+        && (next.size()==0||test_productListOK(next,b,a,prev,next,products))
+        && (removed.size()==0||test_removedListOK(removed,b,a,prev));
     }
     function test_countersOK(a,b,o,old,conf,prev,next){
       let d=conf.date;
