@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {rapidDelivery,commitRapidDelivery,canArchiveDay,archiveLeaseExpired,ARCHIVE_LOCK_MS,retryContention,priceOf,total,paidTotal,remaining} from '../gestion/core.js';
-import {priceOf as studentPriceOf} from '../alumnado/core.js';
+import {priceOf as studentPriceOf,retryContention as studentRetryContention} from '../alumnado/core.js';
 
 const date='2026-12-16';
 const day={open:false,archived:false,archiving:false,products:{tostada:{active:true,price:150}}};
@@ -146,4 +146,12 @@ test('retryContention reintenta solo rechazos transitorios de permisos y no ocul
   calls=0;
   await assert.rejects(retryContention(async()=>{calls++;throw Object.assign(new Error('invalid basket'),{code:'invalid-argument'});},{attempts:4,delayMs:0}),/invalid basket/);
   assert.equal(calls,1);
+});
+
+
+test('el módulo de alumnado exporta el reintento de contención utilizado por Firestore',async()=>{
+ let calls=0;
+ const result=await studentRetryContention(async()=>{calls++;if(calls===1)throw Object.assign(new Error('stale snapshot'),{code:'permission-denied'});return 'ok';},{attempts:2,delayMs:0});
+ assert.equal(result,'ok');
+ assert.equal(calls,2);
 });
