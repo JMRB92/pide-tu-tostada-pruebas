@@ -77,6 +77,10 @@ test('el mantenimiento archiva sin borrar pedidos ni cancelar pendientes',()=>{
   const maintenance=source.slice(mstart,mend);
   assert.match(archive,/canArchiveDay/);
   assert.match(archive,/archived:true/);
+  assert.match(archive,/archivingToken:token/);
+  assert.match(archive,/archivingAt:serverTimestamp\(\)/);
+  assert.match(archive,/current\.data\(\)\.archivingToken===token/);
+  assert.match(maintenance,/archiveLeaseExpired/);
   assert.doesNotMatch(archive,/deleteDoc|\.delete\(/);
   assert.match(archive,/catch\(e\)\s*\{\s*try\{\s*await updateDoc\(dayref,\{archiving:false\}\)/);
   assert.doesNotMatch(maintenance,/saveOrder\(|deleteDoc/);
