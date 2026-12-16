@@ -10,6 +10,7 @@ const CENTER='tostada-pruebas-v129';
 const DATE='2099-12-17';
 const DATE2='2099-12-18';
 const DATE3='2099-12-19';
+const DATE4='2099-12-20';
 const HASH='a'.repeat(64);
 let env;
 const ref=(db,...p)=>doc(db,...p);
@@ -36,7 +37,8 @@ before(async()=>{
     await setDoc(scoped(db,'days',DATE),dayData(DATE));
     await setDoc(scoped(db,'days',DATE2),dayData(DATE2));
     await setDoc(scoped(db,'days',DATE3),dayData(DATE3));
-    for(let i=0;i<102;i++){
+    await setDoc(scoped(db,'days',DATE4),dayData(DATE4));
+    for(let i=0;i<104;i++){
       const uid='load-student-'+String(i).padStart(3,'0');
       await setDoc(scoped(db,'members',uid),{hash:HASH,createdAt:serverTimestamp()});
     }
@@ -162,6 +164,22 @@ test('dos pedidos simultáneos de la misma jornada conservan los contadores ató
   assert.equal(ledger.data().seqESO,3);
   assert.equal(ledger.data().products.tostada,3);
   assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE2)))).size,3);
+});
+
+
+test('dos alumnos crean pedidos simultáneos en la misma jornada con reglas activas',async()=>{
+  const results=await Promise.all([
+    submitSimulatedOrder(studentDb('load-student-102'),102,DATE4),
+    submitSimulatedOrder(studentDb('load-student-103'),103,DATE4)
+  ]);
+  assert.equal(results.length,2);
+  assert.equal(new Set(results.map(x=>x.id)).size,2);
+  const admin=env.authenticatedContext(SUPER).firestore();
+  const ledger=await getDoc(scoped(admin,'daily',DATE4));
+  assert.equal(ledger.data().ESO,2);
+  assert.equal(ledger.data().seqESO,2);
+  assert.equal(ledger.data().products.tostada,2);
+  assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE4)))).size,2);
 });
 
 test('cuatro responsables concurrentes no sobrescriben la misma versión de un pedido',async()=>{
