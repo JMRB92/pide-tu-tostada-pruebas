@@ -133,12 +133,12 @@ export async function retryContention(operation,{attempts=4,delayMs=20}={}){
  throw new Error('No se pudo completar la operación concurrente.');
 }
 
-export async function commitRapidDelivery({transact,reference,timestamp,id,collection='orders',date,zone,station,actor='',confirmedAmount}){
+export async function commitRapidDelivery({transact,reference,timestamp,serverTimestamp:serverTimestampFn=timestamp,id,collection='orders',date,zone,station,actor='',confirmedAmount}){
  const r=reference(collection,id);
  return retryContention(()=>transact(async tx=>{const snap=await tx.get(r),o=snap.exists()?snap.data():null;
  if(!o)return {...rapidDelivery(null,null,{date,zone}),before:null};
  const dd=await tx.get(reference('days',o.date));const res=rapidDelivery(o,dd.exists()?dd.data():null,{date,zone,station,confirmedAmount});
- if(res.kind==='paid'){const history=[...(o.paymentHistory||[]),...res.next.units.map((_,unit)=>({type:'payment',unit,amount:res.next.paid[String(unit)],reason:'Entrega mediante QR',at:timestamp(),by:actor,station}))];tx.set(r,{...res.next,paymentHistory:history,deliveredAt:timestamp(),updatedAt:timestamp()})}
+ if(res.kind==='paid'){const history=[...(o.paymentHistory||[]),...res.next.units.map((_,unit)=>({type:'payment',unit,amount:res.next.paid[String(unit)],reason:'Entrega mediante QR',at:timestamp(),by:actor,station}))];tx.set(r,{...res.next,paymentHistory:history,deliveredAt:serverTimestampFn(),lastPaymentAt:serverTimestampFn(),updatedAt:serverTimestampFn()})}
  return {...res,before:o};}));
 }
 
