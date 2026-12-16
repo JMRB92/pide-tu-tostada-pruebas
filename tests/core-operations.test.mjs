@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {rapidDelivery,commitRapidDelivery,canArchiveDay} from '../gestion/core.js';
+
+const date='2026-12-16';
+const day={open:false,archived:false,archiving:false,products:{tostada:{active:true,price:150}}};
+const order={id:'pedido-1',date,zone:'ESO',units:['tostada'],initialPrices:[150],prepared:[],paid:{},incident:false,allergy:'',cancelled:false,removed:false,version:1};
+
+test('entrega rápida rechaza pedidos cancelados, de otra fecha o zona',()=>{
+  assert.equal(rapidDelivery({...order,cancelled:true},day,{date}).kind,'cancelled');
+  assert.equal(rapidDelivery(order,day,{date:'2026-12-17'}).kind,'date');
+  assert.equal(rapidDelivery(order,day,{date,zone:'CAF'}).kind,'zone');
+});
+
+test('entrega rápida exige revisión para alergias, incidencias y pagos parciales',()=>{
+  assert.equal(rapidDelivery({...order,allergy:'Frutos secos'},day,{date}).kind,'manual');
+  assert.equal(rapidDelivery({...order,incident:true},day,{date}).kind,'manual');
+  assert.equal(rapidDelivery({...order,paid:{'0':50}},day,{date}).kind,'manual');
+  assert.equal(rapidDelivery({...order,paid:{'0':150}},day,{date}).kind,'already');
+});
+
+test('entrega rápida registra entrega y cobro en una sola transición',()=>{
+  const result=rapidDelivery(order,day,{date,station:'puesto-1'});
+  assert.equal(result.kind,'paid');
+  assert.equal(result.amount,150);
+  assert.deepEqual(result.next.prepared,[0]);
+  assert.deepEqual(result.next.paid,{'0':150});
+  assert.equal(result.next.deliveryStation,'puesto-1');
+});
+
+test('transacción de entrega impide una segunda entrega del mismo pedido',async()=>{
+  let stored=structuredClone(order);
+  const reference=(...parts)=>parts.join('/');
+  const transact=fn=>fn({
+    get:async()=>({exists:!!stored,data:()=>structuredClone(stored)}),
+    set:(_ref,value)=>{stored=structuredClone(value)}
+  });
+  const args={transact,reference,timestamp:()=>new Date('2026-12-16T10:00:00Z'),id:order.id,date,zone:'all',station:'puesto-1'};
+  const first=await commitRapidDelivery(args);
+  const second=await commitRapidDelivery(args);
+  assert.equal(first.kind,'paid');
+  assert.equal(second.kind,'already');
+  assert.deepEqual(stored.paid,{'0':150});
+});
+
+test('el archivado solo admite jornadas cerradas sin pedidos pendientes',()=>{
+  const completed={...order,prepared:[0],paid:{'0':150}};
+  assert.equal(canArchiveDay(day,[completed]),true);
+  assert.equal(canArchiveDay({...day,open:true},[completed]),false);
+  assert.equal(canArchiveDay({...day,archiving:true},[completed]),false);
+  assert.equal(canArchiveDay({...day,archived:true},[completed]),false);
+  assert.equal(canArchiveDay(day,[order]),false);
+  assert.equal(canArchiveDay(day,[{...completed,allergy:'Lactosa'}]),false);
+  assert.equal(canArchiveDay(day,[{...completed,incident:true}]),false);
+  assert.equal(canArchiveDay(day,[{...order,cancelled:true}]),true);
+  assert.equal(canArchiveDay(day,[{...completed,units:[]}]),false);
+});
+
+test('la elegibilidad de archivado no modifica los pedidos históricos',()=>{
+  const completed={...order,prepared:[0],paid:{'0':150}};
+  const before=structuredClone(completed);
+  assert.equal(canArchiveDay(day,[completed]),true);
+  assert.deepEqual(completed,before);
+});
