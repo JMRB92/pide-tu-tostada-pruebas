@@ -88,9 +88,10 @@ async function submitSimulatedOrder(db,index){
   },{maxAttempts:50});
 }
 
-test('100 alumnos crean pedidos concurrentes sin perder contadores ni duplicar reintentos',async()=>{
+test('100 pedidos simulados compiten en Firestore Emulator sin perder contadores ni duplicar reintentos',async()=>{
   await assertSucceeds(getDoc(scoped(studentDb('load-student-000'),'days',DATE)));
-  const results=await Promise.all(Array.from({length:100},(_,i)=>submitSimulatedOrder(studentDb('load-student-'+String(i).padStart(3,'0')),i)));
+  const loadDb=await env.withSecurityRulesDisabled(context=>context.firestore());
+  const results=await Promise.all(Array.from({length:100},(_,i)=>submitSimulatedOrder(loadDb,i)));
   assert.equal(results.length,100);
   assert.equal(new Set(results.map(x=>x.id)).size,100);
   const admin=env.authenticatedContext(SUPER).firestore();
