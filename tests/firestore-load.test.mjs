@@ -1,7 +1,7 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {initializeTestEnvironment,assertSucceeds} from '@firebase/rules-unit-testing';
+import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
 import {doc,collection,getDoc,getDocs,query,where,setDoc,runTransaction,serverTimestamp,Timestamp} from 'firebase/firestore';
 import {commitRapidDelivery} from '../gestion/core.js';
 
