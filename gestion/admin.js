@@ -2,7 +2,7 @@ import {profile,route,SUPER} from './multicenter.js';
 import {LEGACY_CENTER,scopedLocal,orderQr,parseOrderQr} from './tenant.js';
 import {center} from './firebase.js';
 import {auth,db,ADMIN_UID,ref,col,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp,onAuthStateChanged,signInWithEmailAndPassword,signOut,saveOrder,readOrder,dayRead,sha,randomHex} from './firebase.js';
-import {today,addDays,dayLabel,esc,money,code,shortOrderCode,grouped,total,priceOf,paidTotal,remaining,status,aggregate,validSummary,csv,effective,dayConfig,ALLERGENS,MAX_UNITS,normal,textClean,merge,localInstant,VERSION,sortedProducts,sortedUnits,productCompare,productCategory,categoryGroups,catalogueProducts,catalogueCourses,retireCatalogue,sortedCourses,courseCompare,fullDate,rapidDelivery,commitRapidDelivery,applyLedger,emptyLedger,canArchiveDay} from './core.js';
+import {today,addDays,dayLabel,esc,money,code,shortOrderCode,grouped,total,priceOf,paidTotal,remaining,status,aggregate,validSummary,csv,effective,dayConfig,ALLERGENS,MAX_UNITS,normal,textClean,merge,localInstant,VERSION,sortedProducts,sortedUnits,productCompare,productCategory,categoryGroups,catalogueProducts,catalogueCourses,retireCatalogue,sortedCourses,courseCompare,fullDate,rapidDelivery,commitRapidDelivery,applyLedger,emptyLedger,canArchiveDay,archiveLeaseExpired} from './core.js';
 const $=x=>document.getElementById(x),main=$('main'),dlg=$('dialog');let master=null,date=today(),dc=null,orders=[],page='home',unsub=null,dayUnsub=null,load=0,undo=null,seen=new Set(),sound=localStorage.getItem(center===LEGACY_CENTER?'tostada.sound':scopedLocal(center,'tostada.sound'))==='1',isAdmin=false,stream=null,frame=null,working=false,testMode=false;
 let showAllergyDetails=localStorage.getItem(scopedLocal(center,'tostada.showAllergyDetails'))!=='0';
 let selectedOrders=new Set(),recentNotices=[],kitchenPending=false;
@@ -102,23 +102,25 @@ function isFictitious(o){return o.test===true||o.surname==='Alumno ficticio'&&/^
 function economicRows(items,products,simulation){const rows={};for(const o of items){if(isFictitious(o)!==simulation)continue;for(let i=0;i<o.units.length;i++){const id=o.units[i],key=o.zone+'|'+id,r=rows[key]??={date:o.date,zone:o.zone,id,name:products?.[id]?.name||id,requested:0,delivered:0,cancelled:0,uncollected:0,revenue:0};r.requested++;if(Object.hasOwn(o.paid||{},String(i))){r.delivered++;r.revenue+=o.paid[i]}else if(o.cancelled)r.cancelled++;else if(o.incident&&o.incidentReason==='Pendiente al cierre del recreo')r.uncollected++}}return Object.values(rows)}
 function statsPage(){main.innerHTML=`<div class="card"><h2>Estadísticas económicas</h2><p>Datos reales y simulaciones separados. Los históricos antiguos pueden carecer de importes.</p><div class="grid2"><div><label for="sfrom">Desde</label><input id="sfrom" type="date" value="${addDays(today(),-30)}"></div><div><label for="sto">Hasta</label><input id="sto" type="date" value="${today()}"></div></div><label for="statsKind">Origen</label><select id="statsKind"><option value="real">No ficticios</option><option value="simulation">Ficticios</option></select><div class="row no-print"><button id="sload">Consultar</button><button id="sexport" disabled>CSV</button><button id="sprint" disabled>Imprimir / guardar PDF</button></div><div id="stats"></div></div>`;let rows=[];const headers=['Fecha','Zona','Producto','Solicitadas','Entregadas','Canceladas','No recogidas','Ingresos (€)'];const run=async()=>{const a=$('sfrom').value,b=$('sto').value,sim=$('statsKind').value==='simulation';if(!a||!b||a>b)throw Error('Rango no válido');const archived=await getDocsFromServer(query(col('statistics'),where('date','>=',a),where('date','<=',b)));const known=new Set(archived.docs.map(x=>x.id));const live=await getDocsFromServer(query(col('orders'),where('date','>=',a),where('date','<=',b)));const byDay=new Map();for(const x of live.docs){const o=x.data();if(!known.has(o.date)){if(!byDay.has(o.date))byDay.set(o.date,[]);byDay.get(o.date).push(o)}}const result=[];for(const x of archived.docs){const v=x.data(),data=sim?v.simulation:v.economic;if(Array.isArray(data))result.push(...data);else if(!sim)for(const [zone,ps] of Object.entries(v.zones||{}))for(const [id,p] of Object.entries(ps))result.push({date:x.id,zone,id,name:p.name||id,requested:p.requested,delivered:p.delivered,cancelled:null,uncollected:null,revenue:null})}for(const [d,items] of byDay){const ds=await getDocFromServer(ref('days',d));result.push(...economicRows(items,ds.data()?.products,sim))}rows=result.sort((x,y)=>x.date.localeCompare(y.date)||x.zone.localeCompare(y.zone)||x.name.localeCompare(y.name,'es'));const sum=(rs,k)=>rs.reduce((n,r)=>n+(r[k]??0),0),rank=new Map(),periods=new Map();for(const r of rows){const p=rank.get(r.id)||{name:r.name,n:0};p.n+=r.requested;rank.set(r.id,p);const dt=new Date(r.date+'T12:00Z'),weekday=(dt.getUTCDay()+6)%7,week=addDays(r.date,-weekday);for(const k of ['Semana '+week,'Mes '+r.date.slice(0,7)]){const p=periods.get(k)||{n:0,revenue:0};p.n+=r.requested;p.revenue+=r.revenue??0;periods.set(k,p)}}const historic=rows.filter(r=>r.date<today()),days=new Set(historic.map(r=>r.date)).size,forecast=new Map();for(const r of historic)forecast.set(r.name,(forecast.get(r.name)||0)+r.requested);const fmt=r=>[r.date,r.zone,r.name,r.requested,r.delivered,r.cancelled??'—',r.uncollected??'—',r.revenue==null?'—':(r.revenue/100).toFixed(2)];$('stats').innerHTML=metrics([['Solicitadas',sum(rows,'requested')],['Entregadas',sum(rows,'delivered')],['Canceladas (con datos)',sum(rows,'cancelled')],['No recogidas al cierre',sum(rows,'uncollected')],['Ingresos registrados',money(sum(rows,'revenue'))]])+`<h3>Productos más solicitados</h3>${[...rank.values()].sort((a,b)=>b.n-a.n).map(p=>'<p>'+esc(p.name)+' · '+p.n+'</p>').join('')}<h3>Demanda semanal y mensual</h3>${[...periods].sort().map(([k,p])=>'<p>'+esc(k)+' · '+p.n+' unidades · '+money(p.revenue)+'</p>').join('')}<h3>Estimación por jornada con pedidos</h3><p class="muted">Media de las ${days} fechas anteriores con pedidos del intervalo; no es una predicción garantizada.</p>${[...forecast].map(([n,v])=>'<p>'+esc(n)+' · '+Math.ceil(v/Math.max(1,days))+' unidades</p>').join('')}<div class="tablewrap"><table><thead><tr>${headers.map(h=>'<th>'+esc(h)+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+fmt(r).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;$('sexport').disabled=!rows.length;$('sprint').disabled=!rows.length};$('sload').onclick=()=>action(run,$('sload'));$('sprint').onclick=()=>window.print();$('sexport').onclick=()=>{const blob=new Blob([csv([headers,...rows.map(r=>[r.date,r.zone,r.name,r.requested,r.delivered,r.cancelled??'',r.uncollected??'',r.revenue==null?'':(r.revenue/100).toFixed(2)])])],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='estadisticas-tostadas.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};action(run)}
 async function archiveDate(d){
- const dayref=ref('days',d);
+ const dayref=ref('days',d),token=randomHex(16);
  const initial=await getDocFromServer(dayref);
- if(!initial.exists()||initial.data().open||initial.data().archived||initial.data().archiving)return false;
+ if(!initial.exists()||initial.data().open||initial.data().archived)return false;
+ if(initial.data().archiving&&!archiveLeaseExpired(initial.data()))return false;
  const firstOrders=await getDocsFromServer(query(col('orders'),where('date','==',d)));
- if(!canArchiveDay(initial.data(),firstOrders.docs.map(x=>x.data())))return false;
+ if(!canArchiveDay({...initial.data(),archiving:false},firstOrders.docs.map(x=>x.data())))return false;
  await runTransaction(db,async tx=>{
   const current=await tx.get(dayref);
-  if(!current.exists()||current.data().open||current.data().archived||current.data().archiving)throw Error('La fecha cambió durante el archivado.');
-  tx.update(dayref,{archiving:true,open:false});
+  if(!current.exists()||current.data().open||current.data().archived)throw Error('La fecha cambió durante el archivado.');
+  if(current.data().archiving&&!archiveLeaseExpired(current.data()))throw Error('Otra sesión está archivando esta jornada.');
+  tx.update(dayref,{archiving:true,archivingAt:serverTimestamp(),archivingToken:token,open:false});
  });
  try{
   const ds=await getDocFromServer(dayref);
-  if(!ds.exists())throw Error('Fecha no disponible durante el archivado.');
+  if(!ds.exists()||ds.data().archivingToken!==token)throw Error('Se perdió la propiedad del bloqueo de archivado.');
   const q=await getDocsFromServer(query(col('orders'),where('date','==',d)));
   const items=q.docs.map(x=>x.data());
   if(!canArchiveDay({...ds.data(),archiving:false},items)){
-   await updateDoc(dayref,{archiving:false});
+   await runTransaction(db,async tx=>{const current=await tx.get(dayref);if(current.exists()&&current.data().archivingToken===token)tx.update(dayref,{archiving:false,archivingAt:null,archivingToken:null})});
    return false;
   }
   const sr=ref('statistics',d);
@@ -129,12 +131,14 @@ async function archiveDate(d){
    st=await getDocFromServer(sr);
   }
   if(!st.exists()||!validSummary(st.data(),d))throw Error('Resumen inconsistente; se conservan todos los pedidos y movimientos.');
-  // Archivado reversible: no se eliminan pedidos, datos privados, códigos de recuperación,
-  // concesiones, contadores ni movimientos económicos.
-  await updateDoc(dayref,{archived:true,archiving:false,open:false,archivedAt:serverTimestamp()});
+  await runTransaction(db,async tx=>{
+   const current=await tx.get(dayref);
+   if(!current.exists()||current.data().archivingToken!==token)throw Error('El bloqueo de archivado ha cambiado; se conserva la jornada.');
+   tx.update(dayref,{archived:true,archiving:false,archivingAt:null,archivingToken:null,open:false,archivedAt:serverTimestamp()});
+  });
   return true;
  }catch(e){
-  try{await updateDoc(dayref,{archiving:false})}catch{}
+  try{await runTransaction(db,async tx=>{const current=await tx.get(dayref);if(current.exists()&&current.data().archivingToken===token)tx.update(dayref,{archiving:false,archivingAt:null,archivingToken:null})})}catch{}
   throw e;
  }
 }
@@ -145,7 +149,7 @@ async function maintenance(manual=true){
   online();
   const until=addDays(today(),-15);
   const days=await getDocsFromServer(query(col('days'),where('date','<=',until)));
-  const candidates=days.docs.filter(x=>!x.data().archived&&!x.data().archiving&&!x.data().open);
+  const candidates=days.docs.filter(x=>!x.data().archived&&!x.data().open&&(!x.data().archiving||archiveLeaseExpired(x.data())));
   let archived=0,skipped=0;
   for(const item of candidates){if(await archiveDate(item.id))archived++;else skipped++;}
   await setDoc(ref('maintenance','last'),{at:serverTimestamp(),result:'ok',dates:archived,skipped,policy:'reversible-no-delete'},{merge:true});
