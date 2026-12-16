@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
 import {doc,collection,getDoc,getDocs,query,where,setDoc,runTransaction,serverTimestamp,Timestamp} from 'firebase/firestore';
-import {commitRapidDelivery} from '../gestion/core.js';
+import {commitRapidDelivery,retryContention} from '../gestion/core.js';
 
 const SUPER='YvonyUCyvEbBs18WWf8MiAUwWYu2';
 const CENTER='tostada-load-sim-2099';
@@ -62,7 +62,7 @@ async function submitSimulatedOrder(db,index,date=DATE){
   const orderRef=scoped(db,'orders',id),dayRef=scoped(db,'days',date);
   const dailyRef=scoped(db,'daily',date),quotaRef=scoped(db,'limits',date+'_'+identity);
   const privateRef=scoped(db,'privateOrders',id),recoveryRef=scoped(db,'recovery',secretHash);
-  return runTransaction(db,async tx=>{
+  return retryContention(()=>runTransaction(db,async tx=>{
     const existing=await tx.get(orderRef);
     if(existing.exists()){
       if(existing.data().owner!==uid)throw Error('operation-id-owned-by-another-student');
@@ -92,7 +92,7 @@ async function submitSimulatedOrder(db,index,date=DATE){
     tx.set(privateRef,{hash:secretHash});
     tx.set(recoveryRef,{id});
     return order;
-  },{maxAttempts:5});
+  },{maxAttempts:5}));
 }
 
 test('100 alumnos crean pedidos autenticados y dos envíos simultáneos se aíslan por jornada',{timeout:120000},async()=>{
@@ -213,7 +213,7 @@ test('cuatro responsables concurrentes no sobrescriben la misma versión de un p
       const snap=await tx.get(managerOrderRef);
       if(!snap.exists())throw Error('missing-order');
       if(snap.data().version!==1)throw Error('stale-order-version');
-      tx.update(managerOrderRef,{version:2,notes:'actualizado por responsable '+i,updatedAt:serverTimestamp()});
+      tx.update(managerOrderRef,{version:2,notes:'',updatedAt:serverTimestamp()});
       return i;
     },{maxAttempts:10});
   }));
