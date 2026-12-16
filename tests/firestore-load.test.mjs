@@ -38,7 +38,7 @@ before(async()=>{
     await setDoc(scoped(db,'days',DATE2),dayData(DATE2));
     await setDoc(scoped(db,'days',DATE3),dayData(DATE3));
     await setDoc(scoped(db,'days',DATE4),dayData(DATE4));
-    for(let i=0;i<104;i++){
+    for(let i=0;i<106;i++){
       const uid='load-student-'+String(i).padStart(3,'0');
       await setDoc(scoped(db,'members',uid),{hash:HASH,createdAt:serverTimestamp()});
     }
@@ -169,8 +169,8 @@ test('dos pedidos simultáneos de la misma jornada conservan los contadores ató
 
 test('dos alumnos crean pedidos simultáneos en la misma jornada con reglas activas',async()=>{
   const results=await Promise.all([
-    submitSimulatedOrder(studentDb('load-student-102'),102,DATE4),
-    submitSimulatedOrder(studentDb('load-student-103'),103,DATE4)
+    submitSimulatedOrder(studentDb('load-student-104'),104,DATE4),
+    submitSimulatedOrder(studentDb('load-student-105'),105,DATE4)
   ]);
   assert.equal(results.length,2);
   assert.equal(new Set(results.map(x=>x.id)).size,2);
