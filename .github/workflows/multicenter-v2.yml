@@ -4,13 +4,16 @@ on:
   push:
     branches: [v2-multicentro, main]
 permissions:
-  contents: read
+  contents: write
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          persist-credentials: true
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -19,16 +22,39 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - run: |
+      - name: Generate and version the dependency lockfile when absent
+        if: hashFiles('package-lock.json') == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "build: version verified npm lockfile"
+          git push origin "HEAD:${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+      - name: Install exact dependency graph
+        run: npm ci --no-audit --no-fund
+      - name: Install pinned Playwright runner
+        run: npm install --no-save --package-lock=false --no-audit --no-fund @playwright/test@1.56.1
+      - name: Install Chromium for E2E
+        run: npx playwright install --with-deps chromium
+      - name: Check application JavaScript
+        run: |
           for f in gestion/*.js alumnado/*.js; do node --input-type=module --check < "$f"; done
-      - run: npm install --no-audit --no-fund
-      - uses: actions/upload-artifact@v7
-        with:
-          name: npm-lockfile
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 1
       - name: Inspect transitive tar, glob and uuid versions
         run: npm ls tar glob uuid --all || true
-      - run: npm test
-      - run: npm run test:rules
+      - name: Unit tests
+        run: npm test
+      - name: Firebase Emulator rules and recovery tests
+        run: npm run test:rules
+      - name: Browser E2E on Firebase Emulator
+        run: npm run test:e2e
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
