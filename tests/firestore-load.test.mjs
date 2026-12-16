@@ -122,12 +122,12 @@ test('cuatro responsables concurrentes no sobrescriben la misma versión de un p
   assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
   assert.equal(attempts.filter(x=>x.status==='rejected').length,3);
   assert.equal((await getDoc(orderRef)).data().version,2);
-  const delivery=await Promise.allSettled(Array.from({length:4},(_,i)=>commitRapidDelivery({
-    transact:fn=>runTransaction(staffDb('load-staff-'+i),fn,{maxAttempts:10}),
-    reference:(...parts)=>scoped(staffDb('load-staff-'+i),...parts),
+  const delivery=await Promise.allSettled(Array.from({length:4},(_,i)=>{const db=staffDb('load-staff-'+i);return commitRapidDelivery({
+    transact:fn=>runTransaction(db,fn,{maxAttempts:10}),
+    reference:(...parts)=>scoped(db,...parts),
     timestamp:serverTimestamp,id:(1).toString(16).padStart(32,'0'),
     date:DATE,zone:'all',station:'puesto-'+i
-  })));
+  })}));
   const fulfilled=delivery.filter(x=>x.status==='fulfilled').map(x=>x.value);
   assert.equal(fulfilled.filter(x=>x.kind==='paid').length,1);
   assert.equal(fulfilled.filter(x=>x.kind==='already').length,3);
