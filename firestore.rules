@@ -373,7 +373,8 @@ service cloud.firestore {
     }
     function test_privateCreateAfter(id,data,o){
       let h=data.hash;
-      return data.keys().hasOnly(['hash'])&&test_hex(h)&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('recovery',h)).data.id==id;
+      let recoveryAfter=getAfter(test_p('recovery',h));
+      return data.keys().hasOnly(['hash'])&&test_hex(h)&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&recoveryAfter!=null&&recoveryAfter.data.id==id;
     }
     function test_recoveryCreate(hash){
       let id=request.resource.data.id;
@@ -381,7 +382,8 @@ service cloud.firestore {
       return after!=null&&test_recoveryCreateAfter(hash,id,request.resource.data,after.data);
     }
     function test_recoveryCreateAfter(hash,id,data,o){
-      return test_hex(hash)&&data.keys().hasOnly(['id'])&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('privateOrders',id)).data.hash==hash;
+      let privateAfter=getAfter(test_p('privateOrders',id));
+      return test_hex(hash)&&data.keys().hasOnly(['id'])&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&privateAfter!=null&&privateAfter.data.hash==hash;
     }
     match /system/status {allow get: if admin() || test_centerActive(); allow write: if test_admin();}
     match /system/studentReady {allow get: if admin() || test_centerActive(); allow write: if test_admin();}
