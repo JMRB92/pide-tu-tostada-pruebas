@@ -1,7 +1,7 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {initializeTestEnvironment} from '@firebase/rules-unit-testing';
+import {initializeTestEnvironment,assertSucceeds} from '@firebase/rules-unit-testing';
 import {doc,collection,getDoc,getDocs,query,where,setDoc,runTransaction,serverTimestamp,Timestamp} from 'firebase/firestore';
 import {commitRapidDelivery} from '../gestion/core.js';
 
@@ -89,6 +89,7 @@ async function submitSimulatedOrder(db,index){
 }
 
 test('100 alumnos crean pedidos concurrentes sin perder contadores ni duplicar reintentos',async()=>{
+  await assertSucceeds(getDoc(scoped(studentDb('load-student-000'),'days',DATE)));
   const results=await Promise.all(Array.from({length:100},(_,i)=>submitSimulatedOrder(studentDb('load-student-'+String(i).padStart(3,'0')),i)));
   assert.equal(results.length,100);
   assert.equal(new Set(results.map(x=>x.id)).size,100);
