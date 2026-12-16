@@ -8,6 +8,8 @@ import {commitRapidDelivery} from '../gestion/core.js';
 const SUPER='YvonyUCyvEbBs18WWf8MiAUwWYu2';
 const CENTER='tostada-pruebas-v129';
 const DATE='2099-12-17';
+const DATE2='2099-12-18';
+const DATE3='2099-12-19';
 const HASH='a'.repeat(64);
 let env;
 const ref=(db,...p)=>doc(db,...p);
@@ -23,15 +25,18 @@ before(async()=>{
     await setDoc(scoped(db,'config','main'),{revision:1});
     await setDoc(scoped(db,'config','private'),{hash:HASH});
     const now=Date.now();
-    await setDoc(scoped(db,'days',DATE),{
-      date:DATE,open:true,archiving:false,archived:false,
+    const dayData=date=>({
+      date,open:true,archiving:false,archived:false,
       opensAt:Timestamp.fromMillis(now-60000),cutoffAt:Timestamp.fromMillis(now+86400000),
       editAt:Timestamp.fromMillis(now+86400000),revision:1,limitUser:5,limitDay:0,
       limitESO:0,limitCAF:0,editMinutes:30,allergyEnabled:false,
       products:{tostada:{active:true,price:150,limit:0}},
       courses:{ESO1:{active:true,groups:['A'],zone:'ESO'}},zones:{ESO:'ESO',CAF:'CAF'}
     });
-    for(let i=0;i<100;i++){
+    await setDoc(scoped(db,'days',DATE),dayData(DATE));
+    await setDoc(scoped(db,'days',DATE2),dayData(DATE2));
+    await setDoc(scoped(db,'days',DATE3),dayData(DATE3));
+    for(let i=0;i<102;i++){
       const uid='load-student-'+String(i).padStart(3,'0');
       await setDoc(scoped(db,'members',uid),{hash:HASH,createdAt:serverTimestamp()});
     }
@@ -47,13 +52,13 @@ before(async()=>{
 
 after(async()=>env?.cleanup());
 
-async function submitSimulatedOrder(db,index){
+async function submitSimulatedOrder(db,index,date=DATE){
   const uid='load-student-'+String(index).padStart(3,'0');
   const id=(index+1).toString(16).padStart(32,'0');
   const identity=(index+1).toString(16).padStart(64,'0');
   const secretHash=(index+1).toString(16).padStart(64,'0');
-  const orderRef=scoped(db,'orders',id),dayRef=scoped(db,'days',DATE);
-  const dailyRef=scoped(db,'daily',DATE),quotaRef=scoped(db,'limits',DATE+'_'+identity);
+  const orderRef=scoped(db,'orders',id),dayRef=scoped(db,'days',date);
+  const dailyRef=scoped(db,'daily',date),quotaRef=scoped(db,'limits',date+'_'+identity);
   const privateRef=scoped(db,'privateOrders',id),recoveryRef=scoped(db,'recovery',secretHash);
   return runTransaction(db,async tx=>{
     const existing=await tx.get(orderRef);
@@ -68,9 +73,9 @@ async function submitSimulatedOrder(db,index){
     const quota=quotaSnap.exists()?quotaSnap.data():{used:0};
     const seq=ledger.seqESO+1;
     const order={
-      id,clientVersion:'1.08',owner:uid,date:DATE,zone:'ESO',seq,
+      id,clientVersion:'1.08',owner:uid,date,zone:'ESO',seq,
       name:'Alumno '+index,surname:'Prueba',course:'ESO1',group:'A',
-      identity,quotaKey:DATE+'_'+identity,units:['tostada'],initialPrices:[150],
+      identity,quotaKey:date+'_'+identity,units:['tostada'],initialPrices:[150],
       notes:'',allergy:'',prepared:[],paid:{},incident:false,incidentReason:'',
       cancelled:false,cancelReason:'',createdAt:serverTimestamp(),updatedAt:serverTimestamp(),
       version:1,test:false
@@ -88,14 +93,18 @@ async function submitSimulatedOrder(db,index){
   },{maxAttempts:50});
 }
 
-test('100 alumnos acceden al centro y simulan pedidos concurrentes en Firestore Emulator',async()=>{
-  const access=await Promise.all(Array.from({length:100},(_,i)=>getDoc(scoped(studentDb('load-student-'+String(i).padStart(3,'0')),'days',DATE))));
-  assert.equal(access.filter(x=>x.exists()).length,100);
-  const first=await submitSimulatedOrder(studentDb('load-student-000'),0);
-  let rest;await env.withSecurityRulesDisabled(async context=>{const loadDb=context.firestore();rest=await Promise.all(Array.from({length:99},(_,i)=>submitSimulatedOrder(loadDb,i+1)))});
-  const results=[first,...rest];
-  assert.equal(results.length,100);
-  assert.equal(new Set(results.map(x=>x.id)).size,100);
+test('100 alumnos crean pedidos autenticados y dos envíos simultáneos se aíslan por jornada',{timeout:120000},async()=>{
+  const access=await Promise.all(Array.from({length:102},(_,i)=>getDoc(scoped(studentDb('load-student-'+String(i).padStart(3,'0')),'days',DATE))));
+  assert.equal(access.filter(x=>x.exists()).length,102);
+  const results=[];
+  for(let i=0;i<100;i++)results.push(await submitSimulatedOrder(studentDb('load-student-'+String(i).padStart(3,'0')),i,DATE));
+  const concurrent=await Promise.all([
+    submitSimulatedOrder(studentDb('load-student-100'),100,DATE2),
+    submitSimulatedOrder(studentDb('load-student-101'),101,DATE3)
+  ]);
+  results.push(...concurrent);
+  assert.equal(results.length,102);
+  assert.equal(new Set(results.map(x=>x.id)).size,102);
   const admin=env.authenticatedContext(SUPER).firestore();
   const ledger=await getDoc(scoped(admin,'daily',DATE));
   assert.equal(ledger.data().ESO,100);
@@ -103,6 +112,11 @@ test('100 alumnos acceden al centro y simulan pedidos concurrentes en Firestore 
   assert.equal(ledger.data().seqESO,100);
   const orders=await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE)));
   assert.equal(orders.size,100);
+  for(const date of [DATE2,DATE3]){
+    const daily=await getDoc(scoped(admin,'daily',date));
+    assert.equal(daily.data().ESO,1);
+    assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',date)))).size,1);
+  }
   const retry=await submitSimulatedOrder(studentDb('load-student-000'),0);
   assert.equal(retry.id,results[0].id);
   const afterRetry=await getDoc(scoped(admin,'daily',DATE));
