@@ -100,7 +100,7 @@ test('100 alumnos crean pedidos autenticados y dos envíos simultáneos se aísl
   for(let i=0;i<100;i++)results.push(await submitSimulatedOrder(studentDb('load-student-'+String(i).padStart(3,'0')),i,DATE));
   const concurrent=await Promise.all([
     submitSimulatedOrder(studentDb('load-student-100'),100,DATE2),
-    submitSimulatedOrder(studentDb('load-student-101'),101,DATE2)
+    submitSimulatedOrder(studentDb('load-student-101'),101,DATE3)
   ]);
   results.push(...concurrent);
   assert.equal(results.length,102);
@@ -112,14 +112,31 @@ test('100 alumnos crean pedidos autenticados y dos envíos simultáneos se aísl
   assert.equal(ledger.data().seqESO,100);
   const orders=await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE)));
   assert.equal(orders.size,100);
-  const concurrentDaily=await getDoc(scoped(admin,'daily',DATE2));
-  assert.equal(concurrentDaily.data().ESO,2);
-  assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE2)))).size,2);
+  for(const date of [DATE2,DATE3]){const concurrentDaily=await getDoc(scoped(admin,'daily',date));assert.equal(concurrentDaily.data().ESO,1);assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',date)))).size,1);}
   const retry=await submitSimulatedOrder(studentDb('load-student-000'),0);
   assert.equal(retry.id,results[0].id);
   const afterRetry=await getDoc(scoped(admin,'daily',DATE));
   assert.equal(afterRetry.data().ESO,100);
   assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE)))).size,100);
+});
+
+test('dos pedidos simultáneos de la misma jornada conservan los contadores atómicos en el emulador',async()=>{
+  let results;
+  await env.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore();
+    results=await Promise.all([
+      submitSimulatedOrder(db,102,DATE2),
+      submitSimulatedOrder(db,103,DATE2)
+    ]);
+  });
+  assert.equal(results.length,2);
+  assert.equal(new Set(results.map(x=>x.id)).size,2);
+  const admin=env.authenticatedContext(SUPER).firestore();
+  const ledger=await getDoc(scoped(admin,'daily',DATE2));
+  assert.equal(ledger.data().ESO,3);
+  assert.equal(ledger.data().seqESO,3);
+  assert.equal(ledger.data().products.tostada,3);
+  assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE2)))).size,3);
 });
 
 test('cuatro responsables concurrentes no sobrescriben la misma versión de un pedido',async()=>{
