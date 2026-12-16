@@ -124,7 +124,7 @@ export async function commitRapidDelivery({transact,reference,timestamp,id,colle
  return transact(async tx=>{const snap=await tx.get(r),o=snap.exists()?snap.data():null;
  if(!o)return {...rapidDelivery(null,null,{date,zone}),before:null};
  const dd=await tx.get(reference('days',o.date));const res=rapidDelivery(o,dd.exists()?dd.data():null,{date,zone,station,confirmedAmount});
- if(res.kind==='paid'){const history=[...(o.paymentHistory||[]),...res.next.units.map((_,unit)=>({type:'payment',unit,amount:res.next.paid[String(unit)],reason:'Entrega mediante QR',at:new Date(),by:actor,station}))];tx.set(r,{...res.next,paymentHistory:history,deliveredAt:timestamp(),updatedAt:timestamp()})}
+ if(res.kind==='paid'){const history=[...(o.paymentHistory||[]),...res.next.units.map((_,unit)=>({type:'payment',unit,amount:res.next.paid[String(unit)],reason:'Entrega mediante QR',at:timestamp(),by:actor,station}))];tx.set(r,{...res.next,paymentHistory:history,deliveredAt:timestamp(),updatedAt:timestamp()})}
  return {...res,before:o};});
 }
 
