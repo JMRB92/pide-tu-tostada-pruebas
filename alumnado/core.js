@@ -175,3 +175,15 @@ export function deliveryLookup(o,d,{date,zone='all'}={}){
 }
 
 export function identityVariants(orders,adminUid=''){const key=s=>String(s||'').normalize('NFKC').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');const groups=new Map();for(const o of orders){if(o.cancelled||o.removed||o.test||o.staffCreated||!o.owner||o.owner===adminUid||!o.name||!o.surname||!o.id||!o.date||!o.course)continue;const k=[o.date,key(o.name),key(o.surname),o.course,o.group||''].join('|');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}return [...groups.values()].filter(g=>new Set(g.map(o=>o.owner)).size>1&&new Set(g.map(o=>o.identity)).size>1&&g.every(o=>typeof o.identity==='string'&&o.identity)).map(g=>({kind:'variant',orders:g.map(o=>o.id)}));}
+
+// Retry only transient Firestore contention; keep the same operation payload across retries.
+export async function retryContention(operation,{attempts=4,delayMs=20}={}){
+ for(let attempt=0;attempt<attempts;attempt++){
+  try{return await operation()}
+  catch(error){
+   if(error?.code!=='permission-denied'||attempt===attempts-1)throw error;
+   await new Promise(resolve=>setTimeout(resolve,delayMs*(attempt+1)));
+  }
+ }
+ throw new Error('No se pudo completar la operación concurrente.');
+}
