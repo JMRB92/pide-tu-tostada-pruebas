@@ -116,7 +116,8 @@ test('los precios históricos no cambian cuando cambia el catálogo y los cobros
 test('la gestión registra cobros, anulaciones y restituciones sin borrar el historial',()=>{
   const source=readFileSync('gestion/admin.js','utf8');
   assert.match(source,/function paymentMovement\(/);
-  assert.match(source,/at:serverTimestamp\(\),by:auth\.currentUser/);
+  assert.match(source,/at:Timestamp\.now\(\),by:auth\.currentUser/);
+  assert.match(source,/lastPaymentAt=serverTimestamp\(\)/);
   assert.match(source,/paymentMovement\('payment'/);
   assert.match(source,/paymentMovement\('reversal'/);
   assert.match(source,/paymentMovement\('reinstatement'/);
