@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {rapidDelivery,commitRapidDelivery,canArchiveDay,priceOf,total,paidTotal,remaining} from '../gestion/core.js';
+import {rapidDelivery,commitRapidDelivery,canArchiveDay,archiveLeaseExpired,ARCHIVE_LOCK_MS,priceOf,total,paidTotal,remaining} from '../gestion/core.js';
 import {priceOf as studentPriceOf} from '../alumnado/core.js';
 
 const date='2026-12-16';
@@ -113,4 +113,13 @@ test('la gestión registra cobros, anulaciones y restituciones sin borrar el his
   assert.match(source,/paymentMovement\('reversal'/);
   assert.match(source,/paymentMovement\('reinstatement'/);
   assert.match(source,/Historial económico/);
+});
+
+test('un archivado interrumpido recupera el bloqueo vencido y respeta el bloqueo vigente',()=>{
+  const now=Date.now();
+  assert.equal(archiveLeaseExpired({archiving:false,archivingAt:now-ARCHIVE_LOCK_MS*2},now),false);
+  assert.equal(archiveLeaseExpired({archiving:true,archivingAt:now-1000},now),false);
+  assert.equal(archiveLeaseExpired({archiving:true,archivingAt:now-ARCHIVE_LOCK_MS-1},now),true);
+  assert.equal(archiveLeaseExpired({archiving:true},now),true);
+  assert.equal(archiveLeaseExpired({archiving:true,archivingAt:{toMillis:()=>now-ARCHIVE_LOCK_MS-1}},now),true);
 });
