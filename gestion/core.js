@@ -99,6 +99,18 @@ export function rapidDelivery(o,d,{date,zone='all',station='',confirmedAmount}={
  return {kind:'paid',message:'Entregado y pagado',next,amount};
 }
 
+export function canArchiveDay(day,orders=[]){
+ if(!day||day.open===true||day.archiving===true||day.archived===true)return false;
+ return !orders.some(o=>{
+  if(!o||o.cancelled===true||o.removed===true)return false;
+  const units=Array.isArray(o.units)?o.units:[];
+  if(!units.length)return true;
+  const prepared=Array.isArray(o.prepared)?o.prepared:[];
+  const paid=o.paid&&typeof o.paid==='object'?Object.keys(o.paid).length:0;
+  return o.incident===true||String(o.allergy||'').trim().length>0||prepared.length<units.length||paid<units.length;
+ });
+}
+
 export async function commitRapidDelivery({transact,reference,timestamp,id,collection='orders',date,zone,station,confirmedAmount}){
  const r=reference(collection,id);
  return transact(async tx=>{const snap=await tx.get(r),o=snap.exists()?snap.data():null;
