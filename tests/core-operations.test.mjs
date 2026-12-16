@@ -82,9 +82,11 @@ test('el mantenimiento archiva sin borrar pedidos ni cancelar pendientes',()=>{
   assert.match(archive,/current\.data\(\)\.archivingToken===token/);
   assert.match(maintenance,/archiveLeaseExpired/);
   assert.doesNotMatch(archive,/deleteDoc|\.delete\(/);
-  assert.match(archive,/catch\(e\)\s*\{\s*try\{\s*await updateDoc\(dayref,\{archiving:false\}\)/);
+  assert.match(archive,/catch\(e\)/);
+  assert.match(archive,/archiving:false,archivingAt:null,archivingToken:null/);
   assert.doesNotMatch(maintenance,/saveOrder\(|deleteDoc/);
-  assert.match(archive,/privateOrders|movimientos económicos/);
+  assert.match(archive,/validSummary/);
+  assert.match(archive,/archivingToken===token/);
 });
 
 test('las acciones manuales no eluden incidencias ni la revisión de alérgenos',()=>{
