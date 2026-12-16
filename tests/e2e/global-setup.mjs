@@ -38,6 +38,7 @@ export default async function globalSetup() {
         setDoc(doc(db, 'centers', center, 'config', 'main'), { base: seed, changes: [], revision: 1 }),
         setDoc(doc(db, 'centers', center, 'config', 'private'), { hash, studentCode: 'clave-e2e' }),
         setDoc(doc(db, 'centers', center, 'system', 'studentReady'), { ready: true }),
+        setDoc(doc(db, 'centers', center, 'system', 'status'), { ready: true, available: [] }),
         setDoc(doc(db, 'centers', center, 'system', 'access'), { ready: true })
       ]);
     });
