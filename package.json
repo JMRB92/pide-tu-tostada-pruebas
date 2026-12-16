@@ -11,6 +11,7 @@
   "devDependencies": {
     "firebase": "11.10.0",
     "@firebase/rules-unit-testing": "4.0.1",
-    "firebase-tools": "15.40.0"
+    "firebase-tools": "15.40.0",
+    "@playwright/test": "1.56.1"
   }
 }
