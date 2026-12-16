@@ -122,6 +122,22 @@ test('100 alumnos crean pedidos autenticados y dos envíos simultáneos se aísl
   assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE)))).size,100);
 });
 
+
+test('la recuperación solo concede acceso al presentar el código secreto correcto',async()=>{
+  const id=(1).toString(16).padStart(32,'0');
+  const secretHash=(1).toString(16).padStart(64,'0');
+  const owner=studentDb('load-student-000');
+  const other=studentDb('load-student-002');
+  await assertSucceeds(getDoc(scoped(owner,'orders',id)));
+  await assertFails(getDoc(scoped(other,'orders',id)));
+  await assert.equal((await getDoc(scoped(other,'recovery','f'.repeat(64)))).exists(),false);
+  await assertFails(getDoc(scoped(other,'recovery',secretHash)));
+  await assertFails(setDoc(scoped(other,'orders',id,'grants','load-student-002'),{hash:'f'.repeat(64),at:serverTimestamp()}));
+  await assertSucceeds(setDoc(scoped(other,'orders',id,'grants','load-student-002'),{hash:secretHash,at:serverTimestamp()}));
+  await assertSucceeds(getDoc(scoped(other,'orders',id)));
+  await assertFails(getDocs(collection(other,'centers',CENTER,'recovery')));
+});
+
 test('un alumno cancela su pedido con concesión temporal y contadores atómicos',async()=>{
   const uid='load-student-001',db=studentDb(uid),id=(2).toString(16).padStart(32,'0'),identity=(2).toString(16).padStart(64,'0');
   const hash=identity,orderRef=scoped(db,'orders',id),dailyRef=scoped(db,'daily',DATE),quotaRef=scoped(db,'limits',DATE+'_'+identity);
