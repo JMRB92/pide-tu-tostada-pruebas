@@ -311,7 +311,7 @@ service cloud.firestore {
       let d=conf.date;
       return old==null
         ? o.date==d&&a.ESO==b.ESO+(o.zone=='ESO'?next.size():0)&&a.CAF==b.CAF+(o.zone=='CAF'?next.size():0)&&a.seqESO==b.seqESO+(o.zone=='ESO'?1:0)&&a.seqCAF==b.seqCAF+(o.zone=='CAF'?1:0)&&o.seq==a['seq'+o.zone]&&test_cap(a.ESO,b.ESO,conf.limitESO)&&test_cap(a.CAF,b.CAF,conf.limitCAF)&&test_cap(a.ESO+a.CAF,b.ESO+b.CAF,conf.limitDay)
-        : (a.ESO==b.ESO+(o.zone=='ESO'?next.size():0)-(prev.size()>0&&old.zone=='ESO'?prev.size():0)&&a.CAF==b.CAF+(o.zone=='CAF'?next.size():0)-(prev.size()>0&&old.zone=='CAF'?prev.size():0)&&a.seqESO==b.seqESO+(o.date==d&&(old.date!=d||old.zone!=o.zone)&&o.zone=='ESO'?1:0)&&a.seqCAF==b.seqCAF+(o.date==d&&(old.date!=d||old.zone!=o.zone)&&o.zone=='CAF'?1:0)&&(o.date!=d||o.seq==a['seq'+o.zone]||o.date==old.date&&o.seq==old.seq)&&test_cap(a.ESO,b.ESO,conf.limitESO)&&test_cap(a.CAF,b.CAF,conf.limitCAF)&&test_cap(a.ESO+a.CAF,b.ESO+b.CAF,conf.limitDay));
+        : (a.ESO==b.ESO+(o.zone=='ESO'?next.size():0)-(prev.size()>0&&old.zone=='ESO'?prev.size():0)&&a.CAF==b.CAF+(o.zone=='CAF'?next.size():0)-(prev.size()>0&&old.zone=='CAF'?prev.size():0)&&a.seqESO==b.seqESO+(o.date==d&&(old.date!=d||old.zone!=o.zone)&&o.zone=='ESO'?1:0)&&a.seqCAF==b.seqCAF+(o.date==d&&(old.date!=d||old.zone!=o.zone)&&o.zone=='CAF'?1:0)&&(o.date!=d||o.seq==((o.date==d&&(old.date!=d||old.zone!=o.zone))?a['seq'+o.zone]:old.seq))&&test_cap(a.ESO,b.ESO,conf.limitESO)&&test_cap(a.CAF,b.CAF,conf.limitCAF)&&test_cap(a.ESO+a.CAF,b.ESO+b.CAF,conf.limitDay));
     }
     function test_ledgerWrite(d){
       let a=request.resource.data;
