@@ -22,21 +22,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Generate lockfile if this branch has not got one yet
-        if: hashFiles('package-lock.json') == ''
+      - name: Synchronize and version npm lockfile
         run: |
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$GITHUB_HEAD_REF" == "hardening/definitiva-auth-appcheck" ]]; then
+          if ! git diff --quiet -- package-lock.json; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package-lock.json
-            git commit -m "build: version verified npm lockfile"
-            git push origin "HEAD:$GITHUB_HEAD_REF"
+            git commit -m "build: lock browser E2E dependencies"
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$GITHUB_HEAD_REF" == "hardening/definitiva-auth-appcheck" ]]; then
+              git push origin "HEAD:$GITHUB_HEAD_REF"
+            fi
           fi
       - name: Install exact dependency graph
         run: npm ci --no-audit --no-fund
-      - name: Install pinned Playwright runner
-        run: npm install --no-save --package-lock=false --no-audit --no-fund @playwright/test@1.56.1
       - name: Install Chromium for E2E
         run: npx playwright install --with-deps chromium
       - name: Check application JavaScript
