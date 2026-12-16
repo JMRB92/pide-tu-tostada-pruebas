@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {orderQr,parseOrderQr} from '../gestion/tenant.js';
 
 test('el lector QR se carga desde un archivo local y sin CDN',async()=>{
-  delete globalThis.jsQR;
-  await import('../gestion/jsqr-local.js');
-  assert.equal(typeof globalThis.jsQR,'function');
-  assert.equal(globalThis.jsQR(new Uint8ClampedArray(4*4*4),4,4),null);
+  const browser={};
+  runInNewContext(readFileSync('gestion/jsqr-local.js','utf8'),{self:browser});
+  assert.equal(typeof browser.jsQR,'function');
+  assert.equal(browser.jsQR(new Uint8ClampedArray(4*4*4),4,4),null);
   const html=readFileSync('gestion/index.html','utf8');
   assert.match(html,/<script defer src="jsqr-local\.js"><\/script>/);
   assert.doesNotMatch(html,/jsdelivr\.net\/npm\/jsqr/i);
