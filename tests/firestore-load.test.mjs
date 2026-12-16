@@ -186,10 +186,13 @@ test('dos pedidos simultáneos de la misma jornada conservan los contadores ató
 test('dos alumnos crean pedidos simultáneos en la misma jornada con reglas activas',async()=>{
   await assertSucceeds(getDoc(scoped(studentDb('load-student-104'),'days',DATE4)));
   await assertSucceeds(getDoc(scoped(studentDb('load-student-105'),'days',DATE4)));
-  const results=await Promise.all([
+  const attempts=await Promise.allSettled([
     submitSimulatedOrder(studentDb('load-student-104'),104,DATE4),
     submitSimulatedOrder(studentDb('load-student-105'),105,DATE4)
   ]);
+  const rejected=attempts.filter(x=>x.status==='rejected').map(x=>({code:x.reason?.code,message:x.reason?.message}));
+  assert.equal(rejected.length,0,JSON.stringify(rejected));
+  const results=attempts.map(x=>x.value);
   assert.equal(results.length,2);
   assert.equal(new Set(results.map(x=>x.id)).size,2);
   const admin=env.authenticatedContext(SUPER).firestore();
@@ -214,7 +217,7 @@ test('cuatro responsables concurrentes no sobrescriben la misma versión de un p
       return i;
     },{maxAttempts:10});
   }));
-  assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1,JSON.stringify(attempts.filter(x=>x.status==='rejected').map(x=>({code:x.reason?.code,message:x.reason?.message}))));
   assert.equal(attempts.filter(x=>x.status==='rejected').length,3);
   assert.equal((await getDoc(orderRef)).data().version,2);
   const delivery=await Promise.allSettled(Array.from({length:4},(_,i)=>{const db=staffDb('load-staff-'+i);return commitRapidDelivery({
