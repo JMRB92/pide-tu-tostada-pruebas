@@ -3,12 +3,12 @@ import {initializeAuth,browserSessionPersistence,inMemoryPersistence,createUserW
 import {initializeAppCheck,ReCaptchaV3Provider} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
 import {connectFirestoreEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-export const config={apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:34b244d2513792c15ad3b2'};
+const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
+export const config={apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:localDevelopment?'demo-tostada-v2':'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:34b244d2513792c15ad3b2'};
 export const SUPER='YvonyUCyvEbBs18WWf8MiAUwWYu2';
 export const SANTA='tostada-pruebas-v129';
 export const INITIAL=[{id:SANTA,name:'IES Santa Eulalia',username:'iessantaeulalia'},{id:'ies-extremadura',name:'IES Extremadura',username:'iesextremadura'},{id:'ies-albarregas',name:'IES Albarregas',username:'iesalbarregas'}];
 export const app=initializeApp(config,'tostada-gestion-pruebas-v129');
-const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
 const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
 if(APP_CHECK_SITE_KEY)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
 else if(!localDevelopment)throw new Error('App Check no está configurado. Registra esta aplicación web y define __TPT_APP_CHECK_SITE_KEY__ antes de utilizar Gestión.');
