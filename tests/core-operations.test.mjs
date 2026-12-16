@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {rapidDelivery,commitRapidDelivery,canArchiveDay,archiveLeaseExpired,ARCHIVE_LOCK_MS,priceOf,total,paidTotal,remaining} from '../gestion/core.js';
+import {rapidDelivery,commitRapidDelivery,canArchiveDay,archiveLeaseExpired,ARCHIVE_LOCK_MS,retryContention,priceOf,total,paidTotal,remaining} from '../gestion/core.js';
 import {priceOf as studentPriceOf} from '../alumnado/core.js';
 
 const date='2026-12-16';
@@ -130,4 +130,18 @@ test('un archivado interrumpido recupera el bloqueo vencido y respeta el bloqueo
   assert.equal(archiveLeaseExpired({archiving:true,archivingAt:now-ARCHIVE_LOCK_MS-1},now),true);
   assert.equal(archiveLeaseExpired({archiving:true},now),true);
   assert.equal(archiveLeaseExpired({archiving:true,archivingAt:{toMillis:()=>now-ARCHIVE_LOCK_MS-1}},now),true);
+});
+
+test('retryContention reintenta solo rechazos transitorios de permisos y no oculta validaciones',async()=>{
+  let calls=0;
+  const result=await retryContention(async()=>{
+    calls++;
+    if(calls<3){const error=new Error('stale counter snapshot');error.code='permission-denied';throw error;}
+    return 'committed';
+  },{attempts:3,delayMs:0});
+  assert.equal(result,'committed');
+  assert.equal(calls,3);
+  calls=0;
+  await assert.rejects(retryContention(async()=>{calls++;throw Object.assign(new Error('invalid basket'),{code:'invalid-argument'});},{attempts:4,delayMs:0}),/invalid basket/);
+  assert.equal(calls,1);
 });
