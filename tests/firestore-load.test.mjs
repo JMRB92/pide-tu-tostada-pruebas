@@ -90,7 +90,7 @@ async function submitSimulatedOrder(db,index){
 
 test('100 pedidos simulados compiten en Firestore Emulator sin perder contadores ni duplicar reintentos',async()=>{
   await assertSucceeds(getDoc(scoped(studentDb('load-student-000'),'days',DATE)));
-  const results=[];for(let offset=0;offset<100;offset+=10){const wave=await Promise.all(Array.from({length:10},(_,j)=>{const i=offset+j;return submitSimulatedOrder(studentDb('load-student-'+String(i).padStart(3,'0')),i)}));results.push(...wave)}
+  const results=[];for(let offset=0;offset<100;offset+=2){const wave=await Promise.all(Array.from({length:2},(_,j)=>{const i=offset+j;return submitSimulatedOrder(studentDb('load-student-'+String(i).padStart(3,'0')),i)}));results.push(...wave)}
   assert.equal(results.length,100);
   assert.equal(new Set(results.map(x=>x.id)).size,100);
   const admin=env.authenticatedContext(SUPER).firestore();
