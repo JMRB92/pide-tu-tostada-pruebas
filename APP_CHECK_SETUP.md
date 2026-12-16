@@ -10,6 +10,6 @@ Alumnado y Gestión inicializan App Check con reCAPTCHA v3 cuando reciben la sit
 
 ## Desarrollo local
 
-En `localhost` y `127.0.0.1` App Check se omite únicamente para desarrollo. Para conectar Auth y Firestore Emulator inicia `firebase emulators:start --only auth,firestore` y abre ambas aplicaciones con `?emulator=1`. Auth usa el puerto `9099` y Firestore `8080`. La omisión local no puede activarse mediante parámetros en un dominio público.
+En `localhost` y `127.0.0.1` App Check se omite únicamente para desarrollo. Para conectar Auth y Firestore Emulator inicia `firebase emulators:start --only auth,firestore` y abre ambas aplicaciones en `http://localhost` o `http://127.0.0.1`. Auth usa el puerto `9099` y Firestore `8080`. La omisión local no puede activarse mediante parámetros en un dominio público.
 
 App Check complementa, pero no sustituye, las reglas de Firestore.
