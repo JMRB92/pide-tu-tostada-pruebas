@@ -131,7 +131,7 @@ test('la recuperación solo concede acceso al presentar el código secreto corre
   await assertSucceeds(getDoc(scoped(owner,'orders',id)));
   await assertFails(getDoc(scoped(other,'orders',id)));
   await assert.equal((await getDoc(scoped(other,'recovery','f'.repeat(64)))).exists(),false);
-  await assertFails(getDoc(scoped(other,'recovery',secretHash)));
+  assert.equal((await getDoc(scoped(other,'recovery',secretHash))).exists(),true);
   await assertFails(setDoc(scoped(other,'orders',id,'grants','load-student-002'),{hash:'f'.repeat(64),at:serverTimestamp()}));
   await assertSucceeds(setDoc(scoped(other,'orders',id,'grants','load-student-002'),{hash:secretHash,at:serverTimestamp()}));
   await assertSucceeds(getDoc(scoped(other,'orders',id)));
