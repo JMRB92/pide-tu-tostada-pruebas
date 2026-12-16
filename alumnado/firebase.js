@@ -6,9 +6,9 @@ import {initializeAuth,browserLocalPersistence,browserSessionPersistence,inMemor
 import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {initializeAppCheck,ReCaptchaV3Provider} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
 import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits} from './core.js';
-const app=initializeApp({apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:71c638405997a74c5ad3b2'}, 'tostada-alumnado-pruebas-v129');
-const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
 const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
+const app=initializeApp({apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:localDevelopment?'demo-tostada-v2':'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:71c638405997a74c5ad3b2'}, 'tostada-alumnado-pruebas-v129');
+const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
 if(APP_CHECK_SITE_KEY)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
 else if(!localDevelopment)throw new Error('App Check no está configurado. Registra esta aplicación web y define __TPT_APP_CHECK_SITE_KEY__ antes de utilizar Alumnado.');
 export const auth=initializeAuth(app,{persistence:browserLocalPersistence}),db=getFirestore(app);
