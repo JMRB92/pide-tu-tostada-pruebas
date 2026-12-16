@@ -384,12 +384,13 @@ service cloud.firestore {
     match /config/{id}{allow read,write: if test_admin();}
     match /members/{uid}{allow get: if test_admin()||(test_signed()&&request.auth.uid==uid);allow list,delete: if test_admin();allow create,update: if test_admin()||(test_signed()&&request.auth.uid==uid&&request.resource.data.keys().hasOnly(['hash','createdAt'])&&test_hex(request.resource.data.hash)&&request.resource.data.hash==get(test_p('config','private')).data.hash&&request.resource.data.createdAt==request.time);}
     match /days/{id}{allow get: if test_admin()||test_member();allow list,write: if test_admin();}
-    match /daily/{id}{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&test_signed()&&test_ledgerWrite(id));allow update: if test_admin()||(resource!=null&&test_signed()&&test_ledgerWrite(id));}
-    match /limits/{id}{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&test_signed()&&test_quotaWrite(id));allow update: if test_admin()||(resource!=null&&test_signed()&&test_quotaWrite(id));}
+    // La autorización de miembro y centro se valida también en la escritura emparejada de orders; estos contadores solo aceptan el mismo commit atómico.
+    match /daily/{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&signed()&&test_ledgerWrite(id));allow update: if test_admin()||(resource!=null&&test_signed()&&test_ledgerWrite(id));}
+    match /limits/{id}{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&signed()&&test_quotaWrite(id));allow update: if test_admin()||(resource!=null&&test_signed()&&test_quotaWrite(id));}
     match /orders/{id}{allow get: if test_admin()||(test_member()&&(resource==null||resource.data.owner==request.auth.uid||test_freshGrant(id)));allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&test_member()&&test_createOrder(id));allow update: if test_admin()||(resource!=null&&test_member()&&test_editOrder(id));
       match /grants/{uid}{allow get: if test_admin();allow list,delete: if test_admin();allow create,update: if test_admin()||(test_member()&&uid==request.auth.uid&&request.resource.data.keys().hasOnly(['hash','at'])&&test_hex(request.resource.data.hash)&&request.resource.data.at==request.time&&request.resource.data.hash==get(test_p('privateOrders',id)).data.hash);}}
-    match /privateOrders/{id}{allow read,delete,update: if test_admin();allow create: if test_admin()||(test_signed()&&test_privateCreate(id));}
-    match /recovery/{hash}{allow get: if test_admin()||(test_member()&&test_hex(hash));allow list,update,delete: if test_admin();allow create: if test_admin()||(test_signed()&&test_recoveryCreate(hash));}
+    match /privateOrders/{id}{allow read,delete,update: if test_admin();allow create: if test_admin()||(signed()&&test_privateCreate(id));}
+    match /recovery/{hash}{allow get: if test_admin()||(test_member()&&test_hex(hash));allow list,update,delete: if test_admin();allow create: if test_admin()||(signed()&&test_recoveryCreate(hash));}
     match /statistics/{id}{allow read,write: if test_admin();}
     match /maintenance/{id}{allow read,write: if test_admin();}
     match /testOrders/{id}{allow read,write: if test_admin();}
