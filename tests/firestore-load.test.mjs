@@ -113,12 +113,12 @@ test('cuatro responsables concurrentes no sobrescriben la misma versión de un p
   const admin=env.authenticatedContext(SUPER).firestore();
   const orderRef=scoped(admin,'orders',(1).toString(16).padStart(32,'0'));
   const attempts=await Promise.allSettled(Array.from({length:4},(_,i)=>{
-    const db=staffDb('load-staff-'+i);
+    const db=staffDb('load-staff-'+i),managerOrderRef=scoped(db,'orders',(1).toString(16).padStart(32,'0'));
     return runTransaction(db,async tx=>{
-      const snap=await tx.get(orderRef);
+      const snap=await tx.get(managerOrderRef);
       if(!snap.exists())throw Error('missing-order');
       if(snap.data().version!==1)throw Error('stale-order-version');
-      tx.update(orderRef,{version:2,notes:'actualizado por responsable '+i,updatedAt:serverTimestamp()});
+      tx.update(managerOrderRef,{version:2,notes:'actualizado por responsable '+i,updatedAt:serverTimestamp()});
       return i;
     },{maxAttempts:10});
   }));
