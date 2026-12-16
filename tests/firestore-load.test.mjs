@@ -137,6 +137,8 @@ test('un alumno cancela su pedido con concesión temporal y contadores atómicos
   const cancelled=await getDoc(scoped(admin,'orders',id));
   assert.equal(cancelled.data().cancelled,true);
   assert.equal(cancelled.data().cancelReason,'Alumno');
+  assert.equal((await getDoc(scoped(admin,'privateOrders',id))).exists(),true);
+  assert.equal((await getDoc(scoped(admin,'recovery',hash))).data().id,id);
   assert.equal((await getDoc(scoped(admin,'daily',DATE))).data().ESO,99);
   assert.equal((await getDoc(scoped(admin,'limits',DATE+'_'+identity))).data().used,0);
   assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE)))).size,100);
