@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {rapidDelivery,commitRapidDelivery,canArchiveDay} from '../gestion/core.js';
+import {rapidDelivery,commitRapidDelivery,canArchiveDay,priceOf,total,paidTotal,remaining} from '../gestion/core.js';
 
 const date='2026-12-16';
 const day={open:false,archived:false,archiving:false,products:{tostada:{active:true,price:150}}};
@@ -89,4 +89,14 @@ test('las acciones manuales no eluden incidencias ni la revisión de alérgenos'
   assert.match(delivery,/Resuelve la incidencia/);
   assert.match(source,/incidentResolvedReason/);
   assert.match(source,/Describe cómo se ha resuelto la incidencia/);
+});
+
+test('los precios históricos no cambian cuando cambia el catálogo y los cobros usan céntimos enteros',()=>{
+  const historical={...order,units:['tostada','tostada'],initialPrices:[150,175],paid:{'0':150}};
+  const changed={...day,products:{tostada:{active:true,price:250}}};
+  assert.equal(priceOf(historical,0,changed),150);
+  assert.equal(priceOf(historical,1,changed),175);
+  assert.equal(total(historical,changed),325);
+  assert.equal(paidTotal(historical),150);
+  assert.equal(remaining(historical,changed),175);
 });
