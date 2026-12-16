@@ -129,7 +129,7 @@ test('cuatro responsables concurrentes no sobrescriben la misma versión de un p
     transact:fn=>runTransaction(db,fn,{maxAttempts:10}),
     reference:(...parts)=>scoped(db,...parts),
     timestamp:serverTimestamp,id:(1).toString(16).padStart(32,'0'),
-    date:DATE,zone:'all',station:'puesto-'+i
+    date:DATE,zone:'all',station:'puesto-'+i,actor:'load-staff-'+i
   })}));
   const fulfilled=delivery.filter(x=>x.status==='fulfilled').map(x=>x.value);
   assert.equal(fulfilled.filter(x=>x.kind==='paid').length,1);
@@ -137,4 +137,6 @@ test('cuatro responsables concurrentes no sobrescriben la misma versión de un p
   const paid=await getDoc(orderRef);
   assert.deepEqual(paid.data().paid,{'0':150});
   assert.equal(paid.data().deliveredAt!=null,true);
+  assert.equal(paid.data().paymentHistory.length,1);
+  assert.match(paid.data().paymentHistory[0].by,/^load-staff-[0-3]$/);
 });
