@@ -119,6 +119,20 @@ export function canArchiveDay(day,orders=[]){
  });
 }
 
+// Concurrent transactions can be evaluated against a stale counter snapshot before
+// Firestore reports the conflict. Retry only permission-denied commits, with fresh reads;
+// validation failures remain failures and the operation ID keeps retries idempotent.
+export async function retryContention(operation,{attempts=4,delayMs=20}={}){
+ for(let attempt=0;attempt<attempts;attempt++){
+  try{return await operation()}
+  catch(error){
+   if(error?.code!=='permission-denied'||attempt===attempts-1)throw error;
+   await new Promise(resolve=>setTimeout(resolve,delayMs*(attempt+1)));
+  }
+ }
+ throw new Error('No se pudo completar la operación concurrente.');
+}
+
 export async function commitRapidDelivery({transact,reference,timestamp,id,collection='orders',date,zone,station,actor='',confirmedAmount}){
  const r=reference(collection,id);
  return transact(async tx=>{const snap=await tx.get(r),o=snap.exists()?snap.data():null;
