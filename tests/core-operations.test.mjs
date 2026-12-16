@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {rapidDelivery,commitRapidDelivery,canArchiveDay} from '../gestion/core.js';
 
 const date='2026-12-16';
@@ -61,4 +62,19 @@ test('la elegibilidad de archivado no modifica los pedidos históricos',()=>{
   const before=structuredClone(completed);
   assert.equal(canArchiveDay(day,[completed]),true);
   assert.deepEqual(completed,before);
+});
+
+test('el mantenimiento archiva sin borrar pedidos ni cancelar pendientes',()=>{
+  const source=readFileSync('gestion/admin.js','utf8');
+  const start=source.indexOf('async function archiveDate(d){');
+  const end=source.indexOf('async function maintenance(manual=true)',start);
+  const archive=source.slice(start,end);
+  const mstart=end;
+  const mend=source.indexOf('async function maintenancePage',mstart);
+  const maintenance=source.slice(mstart,mend);
+  assert.match(archive,/canArchiveDay/);
+  assert.match(archive,/archived:true/);
+  assert.doesNotMatch(archive,/deleteDoc|\.delete\(/);
+  assert.doesNotMatch(maintenance,/saveOrder\(|deleteDoc/);
+  assert.match(archive,/privateOrders|movimientos económicos/);
 });
