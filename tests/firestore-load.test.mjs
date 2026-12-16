@@ -184,6 +184,8 @@ test('dos pedidos simultáneos de la misma jornada conservan los contadores ató
 
 
 test('dos alumnos crean pedidos simultáneos en la misma jornada con reglas activas',async()=>{
+  await assertSucceeds(getDoc(scoped(studentDb('load-student-104'),'days',DATE4)));
+  await assertSucceeds(getDoc(scoped(studentDb('load-student-105'),'days',DATE4)));
   const results=await Promise.all([
     submitSimulatedOrder(studentDb('load-student-104'),104,DATE4),
     submitSimulatedOrder(studentDb('load-student-105'),105,DATE4)
@@ -201,6 +203,7 @@ test('dos alumnos crean pedidos simultáneos en la misma jornada con reglas acti
 test('cuatro responsables concurrentes no sobrescriben la misma versión de un pedido',async()=>{
   const admin=env.authenticatedContext(SUPER).firestore();
   const orderRef=scoped(admin,'orders',(1).toString(16).padStart(32,'0'));
+  for(let i=0;i<4;i++)await assertSucceeds(getDoc(scoped(staffDb('load-staff-'+i),'orders',(1).toString(16).padStart(32,'0'))));
   const attempts=await Promise.allSettled(Array.from({length:4},(_,i)=>{
     const db=staffDb('load-staff-'+i),managerOrderRef=scoped(db,'orders',(1).toString(16).padStart(32,'0'));
     return runTransaction(db,async tx=>{
