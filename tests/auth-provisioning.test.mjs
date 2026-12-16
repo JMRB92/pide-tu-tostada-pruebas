@@ -24,3 +24,10 @@ test('App Check falla de forma explícita fuera del desarrollo local si falta la
   assert.match(provisioning,/connectAuthEmulator\(a,'http:\/\/127\.0\.0\.1:9099'/);
   assert.match(provisioning,/initializeAppCheck\(secondary/);
 });
+
+test('los emuladores usan un proyecto demo distinto del proyecto Firebase compartido',()=>{
+  const management=provisioning;
+  assert.match(management,/projectId:localDevelopment\?'demo-tostada-v2':'pide-tu-tostada'/);
+  assert.match(student,/projectId:localDevelopment\?'demo-tostada-v2':'pide-tu-tostada'/);
+  assert.match(readFileSync('firebase.json','utf8'),/demo-tostada-v2/);
+});
