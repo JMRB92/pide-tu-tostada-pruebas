@@ -29,5 +29,5 @@ test('los emuladores usan un proyecto demo distinto del proyecto Firebase compar
   const management=provisioning;
   assert.match(management,/projectId:localDevelopment\?'demo-tostada-v2':'pide-tu-tostada'/);
   assert.match(student,/projectId:localDevelopment\?'demo-tostada-v2':'pide-tu-tostada'/);
-  assert.match(readFileSync('firebase.json','utf8'),/demo-tostada-v2/);
+  assert.match(JSON.parse(readFileSync('package.json','utf8')).scripts['test:rules'],/--project demo-tostada-v2/);
 });
