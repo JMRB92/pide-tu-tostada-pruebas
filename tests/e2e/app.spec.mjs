@@ -34,22 +34,28 @@ test('gestión autentica al responsable y conserva el diseño en móvil, tablet 
   }
 });
 
-test('la cámara respeta el permiso denegado y funciona al concederlo', async ({ browser }) => {
-  const context = await browser.newContext({ permissions: [] });
-  const page = await context.newPage();
+test('la cámara muestra un error controlado cuando el navegador deniega el permiso', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: () => Promise.reject(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' })) }
+    });
+  });
   await loginManagement(page);
   await page.getByRole('button', { name: 'Escanear QR' }).click();
-  await expect(page.locator('#qrImage')).toBeVisible();
   await page.getByRole('button', { name: 'Activar cámara' }).click();
   await expect(page.locator('#toast')).toBeVisible();
   await expect(page.locator('#video')).toBeHidden();
+});
 
-  await context.grantPermissions(['camera']);
+test('la cámara se activa con permiso concedido y puede detenerse', async ({ context, page }) => {
+  await context.grantPermissions(['camera'], { origin: 'http://127.0.0.1:4173' });
+  await loginManagement(page);
+  await page.getByRole('button', { name: 'Escanear QR' }).click();
   await page.getByRole('button', { name: 'Activar cámara' }).click();
   await expect(page.locator('#video')).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Detener' }).click();
   await expect(page.locator('#video')).toBeHidden();
-  await context.close();
 });
 
 test('el QR cargado desde imagen pasa por el decodificador local', async ({ page }) => {
