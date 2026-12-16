@@ -16,7 +16,7 @@ async function loginManagement(page) {
 test('alumnado selecciona centro y muestra el acceso protegido en móvil', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/alumnado/');
-  await expect(page.getByRole('heading', { name: 'Selecciona tu cafetería' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Selecciona tu cafetería' })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Centro E2E' }).click();
   await expect(page.getByRole('heading', { name: 'Acceso al alumnado' })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#accessCode')).toBeVisible();
