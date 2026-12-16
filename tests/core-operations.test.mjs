@@ -45,6 +45,7 @@ test('transacción de entrega impide una segunda entrega del mismo pedido',async
   assert.deepEqual(stored.paid,{'0':150});
   assert.equal(stored.paymentHistory.length,1);
   assert.ok(stored.paymentHistory[0].at instanceof Date);
+  assert.ok(stored.lastPaymentAt instanceof Date);
   assert.deepEqual({type:stored.paymentHistory[0].type,unit:stored.paymentHistory[0].unit,amount:stored.paymentHistory[0].amount,by:stored.paymentHistory[0].by,station:stored.paymentHistory[0].station},{type:'payment',unit:0,amount:150,by:'manager-1',station:'puesto-1'});
 });
 
