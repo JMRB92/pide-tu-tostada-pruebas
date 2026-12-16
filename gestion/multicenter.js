@@ -13,7 +13,7 @@ const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
 if(APP_CHECK_SITE_KEY)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
 else if(!localDevelopment)throw new Error('App Check no está configurado. Registra esta aplicación web y define __TPT_APP_CHECK_SITE_KEY__ antes de utilizar Gestión.');
 export const auth=initializeAuth(app,{persistence:browserSessionPersistence}),db=getFirestore(app);
-if(localDevelopment&&new URLSearchParams(location.search).get('emulator')==='1'){
+if(localDevelopment){
  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
  connectFirestoreEmulator(db,'127.0.0.1',8080);
 }
