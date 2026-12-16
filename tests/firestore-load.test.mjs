@@ -6,7 +6,7 @@ import {doc,collection,getDoc,getDocs,query,where,setDoc,runTransaction,serverTi
 import {commitRapidDelivery} from '../gestion/core.js';
 
 const SUPER='YvonyUCyvEbBs18WWf8MiAUwWYu2';
-const CENTER='tostada-pruebas-v129';
+const CENTER='tostada-load-sim-2099';
 const DATE='2099-12-17';
 const DATE2='2099-12-18';
 const DATE3='2099-12-19';
