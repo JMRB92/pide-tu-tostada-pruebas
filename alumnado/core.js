@@ -43,7 +43,7 @@ export const catalogueProducts=(d,category='all')=>sortedProducts(d).filter(([,p
 export const catalogueCourses=d=>Object.entries(d?.courses||{}).filter(([,c])=>!c.retired);
 
 export function dayConfig(master,day){const b=effective(master,day),s=b.settings;const weekend=[0,6].includes(new Date(day+'T12:00:00Z').getUTCDay());return {date:day,workStart:localInstant(day),workEnd:localInstant(addDays(day,1)),open:s.enabled&&(!weekend||s.weekend)&&!b.closed[day],products:b.products,courses:b.courses,zones:b.zones,categories:b.categories,limitUser:s.limitUser,limitDay:s.limitDay,limitESO:s.limitESO,limitCAF:s.limitCAF,allergyEnabled:s.allergyEnabled,editMinutes:s.editMinutes,opensAt:localInstant(addDays(day,-s.advance)),cutoffAt:localInstant(day,s.cutoff),editAt:localInstant(day,s.editCutoff),pickupStart:s.pickupStart,pickupEnd:s.pickupEnd,announcement:s.announcement,revision:master.revision||1}}
-export function priceOf(o,i,d){return Object.hasOwn(o.paid||{},String(i))?o.paid[i]:(d?.products?.[o.units[i]]?.price??o.initialPrices?.[i]??0)}
+export function priceOf(o,i,d){return Object.hasOwn(o.paid||{},String(i))?o.paid[i]:(o.initialPrices?.[i]??d?.products?.[o.units[i]]?.price??0)}
 export const paidTotal=o=>Object.values(o.paid||{}).reduce((a,b)=>a+b,0);
 export const total=(o,d)=>o.units.reduce((n,_,i)=>n+priceOf(o,i,d),0);
 export const remaining=(o,d)=>o.cancelled?0:total(o,d)-paidTotal(o);
