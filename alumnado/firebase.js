@@ -5,7 +5,7 @@ import {connectFirestoreEmulator} from 'https://www.gstatic.com/firebasejs/11.10
 import {initializeAuth,browserLocalPersistence,browserSessionPersistence,inMemoryPersistence,signInAnonymously,signInWithEmailAndPassword,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {initializeAppCheck,ReCaptchaV3Provider} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
-import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits} from './core.js';
+import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits} retryContention} from './core.js';
 const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
 const app=initializeApp({apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:localDevelopment?'demo-tostada-v2':'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:71c638405997a74c5ad3b2'}, 'tostada-alumnado-pruebas-v129');
 const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
@@ -34,7 +34,7 @@ export async function saveOrder(input,{existingId=null,secret=null,admin=false,o
  const uid=auth.currentUser.uid,id=existingId||operationId||randomHex(), raw=existingId?null:(secret?cleanSecret(secret):randomHex()), hash=raw?await sha(raw):null;
  if(!existingId&&(!raw||raw.length!==32))throw Error('Identificador de solicitud inválido.');
  const orderRef=ref('orders',id);
- const result=await runTransaction(db,async tx=>{
+ const result=await retryContention(()=>runTransaction(db,async tx=>{
    // Missing random IDs can be checked; existing orders are restricted to owner or authorized recovery.
    let old=null;const existing=await tx.get(orderRef);old=data(existing,null);if(existingId&&!old)throw Error('Pedido eliminado.');if(!existingId&&old){if(!admin&&old.owner!==uid)throw Error('Solicitud no autorizada.');return old;}
    const date=mode==='cancel'?old.date:input.date;
@@ -70,7 +70,7 @@ export async function saveOrder(input,{existingId=null,secret=null,admin=false,o
    for(const d of dates)tx.set(ref('daily',d),ledgers[d]);for(const k of keys)tx.set(ref('limits',k),quotas[k]);
    tx.set(orderRef,next);if(!old){tx.set(ref('privateOrders',id),{hash});tx.set(ref('recovery',hash),{id});}
    return next;
- });
+ }));
  // Always wait for a server read after the atomic write before issuing a receipt.
  return {order:await readOrder(result.id),secret:raw?prettySecret(raw):secret};
 }
