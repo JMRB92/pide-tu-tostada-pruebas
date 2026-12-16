@@ -223,7 +223,7 @@ test('cuatro responsables concurrentes no sobrescriben la misma versión de un p
   const delivery=await Promise.allSettled(Array.from({length:4},(_,i)=>{const db=staffDb('load-staff-'+i);return commitRapidDelivery({
     transact:fn=>runTransaction(db,fn,{maxAttempts:10}),
     reference:(...parts)=>scoped(db,...parts),
-    timestamp:serverTimestamp,id:(1).toString(16).padStart(32,'0'),
+    timestamp:()=>Timestamp.now(),serverTimestamp,id:(1).toString(16).padStart(32,'0'),
     date:DATE,zone:'all',station:'puesto-'+i,actor:'load-staff-'+i
   })}));
   const fulfilled=delivery.filter(x=>x.status==='fulfilled').map(x=>x.value);
