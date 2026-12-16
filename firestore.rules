@@ -315,9 +315,12 @@ service cloud.firestore {
     }
     function test_ledgerWrite(d){
       let a=request.resource.data;
-      let b=resource==null?{'ESO':0,'CAF':0,'seqESO':0,'seqCAF':0,'products':{}}:resource.data;
       let id=a.last;
-      let o=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id)).data;
+      let after=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id));
+      return after!=null&&test_ledgerWriteAfter(d,a,id,after.data);
+    }
+    function test_ledgerWriteAfter(d,a,id,o){
+      let b=resource==null?{'ESO':0,'CAF':0,'seqESO':0,'seqCAF':0,'products':{}}:resource.data;
       let old=test_oldOrder(id);
       let conf=test_day(d);
       let prev=old!=null&&old.date==d&&!old.cancelled?old.units:[];
@@ -328,7 +331,10 @@ service cloud.firestore {
     function test_quotaWrite(k){
       let a=request.resource.data;
       let id=a.last;
-      let o=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id)).data;
+      let after=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id));
+      return after!=null&&test_quotaWriteAfter(k,a,id,after.data);
+    }
+    function test_quotaWriteAfter(k,a,id,o){
       let old=test_oldOrder(id);
       let before=resource==null?0:resource.data.used;
       let removed=old!=null&&!old.cancelled&&old.quotaKey==k?old.units.size():0;
@@ -362,14 +368,20 @@ service cloud.firestore {
         && (old.quotaKey==o.quotaKey || test_marked('limits',old.quotaKey,id,o.version));
     }
     function test_privateCreate(id){
-      let h=request.resource.data.hash;
-      let o=getAfter(test_p('orders',id)).data;
-      return request.resource.data.keys().hasOnly(['hash'])&&test_hex(h)&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('recovery',h)).data.id==id;
+      let after=getAfter(test_p('orders',id));
+      return after!=null&&test_privateCreateAfter(id,request.resource.data,after.data);
+    }
+    function test_privateCreateAfter(id,data,o){
+      let h=data.hash;
+      return data.keys().hasOnly(['hash'])&&test_hex(h)&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('recovery',h)).data.id==id;
     }
     function test_recoveryCreate(hash){
       let id=request.resource.data.id;
-      let o=getAfter(test_p('orders',id)).data;
-      return test_hex(hash)&&request.resource.data.keys().hasOnly(['id'])&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('privateOrders',id)).data.hash==hash;
+      let after=getAfter(test_p('orders',id));
+      return after!=null&&test_recoveryCreateAfter(hash,id,request.resource.data,after.data);
+    }
+    function test_recoveryCreateAfter(hash,id,data,o){
+      return test_hex(hash)&&data.keys().hasOnly(['id'])&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('privateOrders',id)).data.hash==hash;
     }
     match /system/status {allow get: if admin() || test_centerActive(); allow write: if test_admin();}
     match /system/studentReady {allow get: if admin() || test_centerActive(); allow write: if test_admin();}
