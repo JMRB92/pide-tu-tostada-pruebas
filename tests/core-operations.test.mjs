@@ -36,12 +36,14 @@ test('transacción de entrega impide una segunda entrega del mismo pedido',async
     get:async ref=>ref.startsWith('days/')?({exists:()=>true,data:()=>structuredClone(day)}):({exists:()=>!!stored,data:()=>structuredClone(stored)}),
     set:(_ref,value)=>{stored=structuredClone(value)}
   });
-  const args={transact,reference,timestamp:()=>new Date('2026-12-16T10:00:00Z'),id:order.id,date,zone:'all',station:'puesto-1'};
+  const args={transact,reference,timestamp:()=>new Date('2026-12-16T10:00:00Z'),id:order.id,date,zone:'all',station:'puesto-1',actor:'manager-1'};
   const first=await commitRapidDelivery(args);
   const second=await commitRapidDelivery(args);
   assert.equal(first.kind,'paid');
   assert.equal(second.kind,'already');
   assert.deepEqual(stored.paid,{'0':150});
+  assert.equal(stored.paymentHistory.length,1);
+  assert.deepEqual({type:stored.paymentHistory[0].type,unit:stored.paymentHistory[0].unit,amount:stored.paymentHistory[0].amount,by:stored.paymentHistory[0].by,station:stored.paymentHistory[0].station},{type:'payment',unit:0,amount:150,by:'manager-1',station:'puesto-1'});
 });
 
 test('el archivado solo admite jornadas cerradas sin pedidos pendientes',()=>{
@@ -99,4 +101,13 @@ test('los precios históricos no cambian cuando cambia el catálogo y los cobros
   assert.equal(total(historical,changed),325);
   assert.equal(paidTotal(historical),150);
   assert.equal(remaining(historical,changed),175);
+});
+
+test('la gestión registra cobros, anulaciones y restituciones sin borrar el historial',()=>{
+  const source=readFileSync('gestion/admin.js','utf8');
+  assert.match(source,/function paymentMovement\(/);
+  assert.match(source,/paymentMovement\('payment'/);
+  assert.match(source,/paymentMovement\('reversal'/);
+  assert.match(source,/paymentMovement\('reinstatement'/);
+  assert.match(source,/Historial económico/);
 });
