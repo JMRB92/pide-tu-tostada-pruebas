@@ -90,7 +90,7 @@ async function submitSimulatedOrder(db,index,date=DATE){
     tx.set(privateRef,{hash:secretHash});
     tx.set(recoveryRef,{id});
     return order;
-  },{maxAttempts:50});
+  },{maxAttempts:5});
 }
 
 test('100 alumnos crean pedidos autenticados y dos envíos simultáneos se aíslan por jornada',{timeout:120000},async()=>{
