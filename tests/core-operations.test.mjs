@@ -78,3 +78,15 @@ test('el mantenimiento archiva sin borrar pedidos ni cancelar pendientes',()=>{
   assert.doesNotMatch(maintenance,/saveOrder\(|deleteDoc/);
   assert.match(archive,/privateOrders|movimientos económicos/);
 });
+
+test('las acciones manuales no eluden incidencias ni la revisión de alérgenos',()=>{
+  const source=readFileSync('gestion/admin.js','utf8');
+  const start=source.indexOf('function changeUnit(');
+  const end=source.indexOf('async function undoAction',start);
+  const delivery=source.slice(start,end);
+  assert.match(delivery,/current\?\.incident/);
+  assert.match(delivery,/current\?\.allergy/);
+  assert.match(delivery,/Resuelve la incidencia/);
+  assert.match(source,/incidentResolvedReason/);
+  assert.match(source,/Describe cómo se ha resuelto la incidencia/);
+});
