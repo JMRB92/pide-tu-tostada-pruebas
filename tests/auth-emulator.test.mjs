@@ -14,6 +14,7 @@ test('un responsable establece su contraseña mediante el correo de recuperació
   const temporaryPassword='unlisted-temporary-'+Date.now()+'-Aa1!';
   const newPassword='Responsable-Nueva-2026-Aa1!';
   const created=await createUserWithEmailAndPassword(auth,email,temporaryPassword);
+  assert.ok(created.user.uid);
   await signOut(auth);
   await sendPasswordResetEmail(auth,email);
   const response=await fetch('http://127.0.0.1:9099/emulator/v1/projects/'+projectId+'/oobCodes');
