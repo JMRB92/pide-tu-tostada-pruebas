@@ -17,12 +17,12 @@ test('el alta de responsables no devuelve ni presenta contraseñas',()=>{
 test('App Check falla de forma explícita fuera del desarrollo local si falta la site key',()=>{
   for(const source of [provisioning,student]){
     assert.match(source,/initializeAppCheck\(app/);
-    assert.match(source,/else if\(!localDevelopment\)throw new Error\('App Check no está configurado/);
+    assert.match(source,/if\(!localDevelopment\)\{if\(!APP_CHECK_SITE_KEY\)throw new Error\('App Check no está configurado/);
   }
   assert.match(provisioning,/window\.__TPT_APP_CHECK_SITE_KEY__/);
   assert.match(student,/window\.__TPT_APP_CHECK_SITE_KEY__/);
   assert.match(provisioning,/connectAuthEmulator\(a,'http:\/\/127\.0\.0\.1:9099'/);
-  assert.match(provisioning,/initializeAppCheck\(secondary/);
+  assert.match(provisioning,/if\(!localDevelopment&&APP_CHECK_SITE_KEY\)initializeAppCheck\(secondary/);
 });
 
 test('los emuladores usan un proyecto demo distinto del proyecto Firebase compartido',()=>{
