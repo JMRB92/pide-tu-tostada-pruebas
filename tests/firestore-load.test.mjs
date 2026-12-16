@@ -1,0 +1,124 @@
+import test,{before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {initializeTestEnvironment} from '@firebase/rules-unit-testing';
+import {doc,collection,getDoc,getDocs,query,where,setDoc,runTransaction,serverTimestamp,Timestamp} from 'firebase/firestore';
+
+const SUPER='YvonyUCyvEbBs18WWf8MiAUwWYu2';
+const CENTER='tostada-pruebas-v129';
+const DATE='2099-12-17';
+const HASH='a'.repeat(64);
+let env;
+const ref=(db,...p)=>doc(db,...p);
+const scoped=(db,...p)=>doc(db,'centers',CENTER,...p);
+const studentDb=uid=>env.authenticatedContext(uid,{firebase:{sign_in_provider:'anonymous'}}).firestore();
+const staffDb=uid=>env.authenticatedContext(uid,{email:uid+'@test.example',firebase:{sign_in_provider:'password'}}).firestore();
+
+before(async()=>{
+  env=await initializeTestEnvironment({projectId:'demo-tostada-v2',firestore:{rules:readFileSync('firestore.rules','utf8')}});
+  await env.withSecurityRulesDisabled(async context=>{
+    const db=context.firestore();
+    await setDoc(ref(db,'centerDirectory',CENTER),{name:'Pruebas de carga',active:true,demo:true});
+    await setDoc(scoped(db,'config','main'),{revision:1});
+    await setDoc(scoped(db,'config','private'),{hash:HASH});
+    const now=Date.now();
+    await setDoc(scoped(db,'days',DATE),{
+      date:DATE,open:true,archiving:false,archived:false,
+      opensAt:Timestamp.fromMillis(now-60000),cutoffAt:Timestamp.fromMillis(now+86400000),
+      editAt:Timestamp.fromMillis(now+86400000),revision:1,limitUser:5,limitDay:0,
+      limitESO:0,limitCAF:0,editMinutes:30,allergyEnabled:false,
+      products:{tostada:{active:true,price:150,limit:0}},
+      courses:{ESO1:{active:true,groups:['A'],zone:'ESO'}},zones:{ESO:'ESO',CAF:'CAF'}
+    });
+    for(let i=0;i<100;i++){
+      const uid='load-student-'+String(i).padStart(3,'0');
+      await setDoc(scoped(db,'members',uid),{hash:HASH,createdAt:serverTimestamp()});
+    }
+    for(let i=0;i<4;i++){
+      const uid='load-staff-'+i;
+      await setDoc(ref(db,'staffAccounts',uid),{
+        center:CENTER,role:'admin',active:true,email:uid+'@test.example',
+        username:uid,name:'Responsable de prueba',mustChange:false
+      });
+    }
+  });
+});
+
+after(async()=>env?.cleanup());
+
+async function submitSimulatedOrder(db,index){
+  const uid='load-student-'+String(index).padStart(3,'0');
+  const id=(index+1).toString(16).padStart(32,'0');
+  const identity=(index+1).toString(16).padStart(64,'0');
+  const secretHash=(index+1).toString(16).padStart(64,'0');
+  const orderRef=scoped(db,'orders',id),dayRef=scoped(db,'days',DATE);
+  const dailyRef=scoped(db,'daily',DATE),quotaRef=scoped(db,'limits',DATE+'_'+identity);
+  const privateRef=scoped(db,'privateOrders',id),recoveryRef=scoped(db,'recovery',secretHash);
+  return runTransaction(db,async tx=>{
+    const existing=await tx.get(orderRef);
+    if(existing.exists()){
+      if(existing.data().owner!==uid)throw Error('operation-id-owned-by-another-student');
+      return existing.data();
+    }
+    const [daySnap,dailySnap,quotaSnap]=await Promise.all([tx.get(dayRef),tx.get(dailyRef),tx.get(quotaRef)]);
+    assert.ok(daySnap.exists());
+    const day=daySnap.data();
+    const ledger=dailySnap.exists()?dailySnap.data():{ESO:0,CAF:0,seqESO:0,seqCAF:0,products:{}};
+    const quota=quotaSnap.exists()?quotaSnap.data():{used:0};
+    const seq=ledger.seqESO+1;
+    const order={
+      id,clientVersion:'1.08',owner:uid,date:DATE,zone:'ESO',seq,
+      name:'Alumno '+index,surname:'Prueba',course:'ESO1',group:'A',
+      identity,quotaKey:DATE+'_'+identity,units:['tostada'],initialPrices:[150],
+      notes:'',allergy:'',prepared:[],paid:{},incident:false,incidentReason:'',
+      cancelled:false,cancelReason:'',createdAt:serverTimestamp(),updatedAt:serverTimestamp(),
+      version:1,test:false
+    };
+    tx.set(dailyRef,{
+      ESO:ledger.ESO+1,CAF:ledger.CAF,seqESO:seq,seqCAF:ledger.seqCAF,
+      products:{...ledger.products,tostada:(ledger.products.tostada||0)+1},
+      last:id,lastVersion:1
+    });
+    tx.set(quotaRef,{used:quota.used+1,last:id,lastVersion:1});
+    tx.set(orderRef,order);
+    tx.set(privateRef,{hash:secretHash});
+    tx.set(recoveryRef,{id});
+    return order;
+  },{maxAttempts:50});
+}
+
+test('100 alumnos crean pedidos concurrentes sin perder contadores ni duplicar reintentos',async()=>{
+  const results=await Promise.all(Array.from({length:100},(_,i)=>submitSimulatedOrder(studentDb('load-student-'+String(i).padStart(3,'0')),i)));
+  assert.equal(results.length,100);
+  assert.equal(new Set(results.map(x=>x.id)).size,100);
+  const admin=env.authenticatedContext(SUPER).firestore();
+  const ledger=await getDoc(scoped(admin,'daily',DATE));
+  assert.equal(ledger.data().ESO,100);
+  assert.equal(ledger.data().products.tostada,100);
+  assert.equal(ledger.data().seqESO,100);
+  const orders=await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE)));
+  assert.equal(orders.size,100);
+  const retry=await submitSimulatedOrder(studentDb('load-student-000'),0);
+  assert.equal(retry.id,results[0].id);
+  const afterRetry=await getDoc(scoped(admin,'daily',DATE));
+  assert.equal(afterRetry.data().ESO,100);
+  assert.equal((await getDocs(query(collection(admin,'centers',CENTER,'orders'),where('date','==',DATE)))).size,100);
+});
+
+test('cuatro responsables concurrentes no sobrescriben la misma versión de un pedido',async()=>{
+  const admin=env.authenticatedContext(SUPER).firestore();
+  const orderRef=scoped(admin,'orders',(1).toString(16).padStart(32,'0'));
+  const attempts=await Promise.allSettled(Array.from({length:4},(_,i)=>{
+    const db=staffDb('load-staff-'+i);
+    return runTransaction(db,async tx=>{
+      const snap=await tx.get(orderRef);
+      if(!snap.exists())throw Error('missing-order');
+      if(snap.data().version!==1)throw Error('stale-order-version');
+      tx.update(orderRef,{version:2,notes:'actualizado por responsable '+i,updatedAt:serverTimestamp()});
+      return i;
+    },{maxAttempts:10});
+  }));
+  assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal(attempts.filter(x=>x.status==='rejected').length,3);
+  assert.equal((await getDoc(orderRef)).data().version,2);
+});
