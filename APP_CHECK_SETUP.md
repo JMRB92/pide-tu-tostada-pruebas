@@ -30,6 +30,8 @@ Comprueba también Firebase Authentication > Settings > Authorized domains. Es u
 
 El código actual utiliza expresamente `ReCaptchaV3Provider`, no `ReCaptchaEnterpriseProvider`. Configura el proveedor que corresponde al código:
 
+**Nota de compatibilidad y evolución:** la guía específica de Firebase para reCAPTCHA v3 sigue documentando este proveedor, pero la documentación general actual recomienda reCAPTCHA Enterprise para nuevas integraciones y aconseja migrar las integraciones v3 cuando sea posible. Este cierre conserva v3 porque es lo que implementa el código actual; no se debe sustituir la clave por una clave Enterprise ni cambiar el proveedor en consola sin una migración coordinada del SDK, la inicialización, las claves y las pruebas. La migración a Enterprise queda como mejora técnica posterior, separada de este cierre y sin activar enforcement.
+
 1. En la consola de administración de reCAPTCHA, selecciona el proyecto Google Cloud asociado al proyecto Firebase `pide-tu-tostada`.
 2. Registra una clave de tipo sitio web reCAPTCHA v3 para Alumnado, con sus dominios reales.
 3. Registra otra clave de tipo sitio web reCAPTCHA v3 para Gestión, con sus dominios reales.
@@ -78,6 +80,10 @@ No consideres la integración cerrada solo porque CI esté verde. El cierre téc
 ## 5. Enforcement: bloqueado por autorización
 
 No actives enforcement en Firestore, Authentication ni ningún otro servicio desde esta tarea. La activación exige autorización expresa y coordinación con el entorno compartido/producción. Cuando llegue esa fase, revisa primero las métricas y confirma que no quedan clientes legítimos sin registrar o sin tokens válidos. App Check complementa las reglas de Firestore y Firebase Authentication; no las sustituye.
+
+## 6. Resultado CI del commit documental
+
+El commit `710d76b48c44ca4fb170ad3fa4dd03903047ea75` se validó en GitHub Actions, workflow `Validación multicentro v2`, ejecución #155 (`49806724239`): JavaScript correcto, **21/21** pruebas unitarias, **19/19** pruebas Auth/Firestore Emulator y **5/5** pruebas Playwright E2E. Este resultado valida el código y los flujos de Emulator; no acredita tokens reCAPTCHA reales, dominios autorizados ni métricas remotas de App Check. El informe Playwright se publicó como artefacto de esa ejecución.
 
 ## Desarrollo local
 
