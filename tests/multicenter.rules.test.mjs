@@ -19,3 +19,11 @@ test('nombre de usuario cambia atómicamente sin apropiarse del ajeno',async()=>
 test('cuenta pendiente de activación no puede operar hasta completar su activación',async()=>{const root=auth(SUPER),pending=auth('pending-admin');await assertSucceeds(setDoc(ref(root,'staffAccounts','pending-admin'),{...profile(A,'pending-admin'),mustChange:true}));await assertFails(getDoc(cd(pending,A,'config','main')));await assertSucceeds(updateDoc(ref(pending,'staffAccounts','pending-admin'),{mustChange:false}));await assertSucceeds(getDoc(cd(pending,A,'config','main')));});
 test('revocación de cuenta bloquea las peticiones siguientes',async()=>{const root=auth(SUPER),b=auth('admin-b');await assertSucceeds(updateDoc(ref(root,'staffAccounts','admin-b'),{active:false}));await assertFails(getDoc(cd(b,B,'orders','order')));await assertFails(updateDoc(ref(b,'staffAccounts','admin-b'),{active:true}));await assertSucceeds(updateDoc(ref(root,'staffAccounts','admin-b'),{active:true}));});
 test('el código de alumnado queda aislado por centro',async()=>{const a=anon('student-a');await assertSucceeds(setDoc(cd(a,A,'members','student-a'),{hash:'a'.repeat(64),createdAt:serverTimestamp()}));await assertFails(setDoc(cd(a,B,'members','student-a'),{hash:'a'.repeat(64),createdAt:serverTimestamp()}));await assertFails(getDoc(cd(a,B,'orders','order')));await assertSucceeds(getDoc(cd(a,A,'orders','order')));await assertFails(getDoc(cd(a,A,'config','private')));await assertFails(getDocs(collection(a,'centers',A,'orders')));});
+
+test('los contadores y documentos de recuperación no se pueden escribir sin pedido emparejado',async()=>{
+  const stranger=auth('unassigned-stranger'),id='0123456789abcdef0123456789abcdef',hash='f'.repeat(64),date='2099-12-17';
+  await assertFails(setDoc(cd(stranger,A,'daily',date),{ESO:1,CAF:0,seqESO:1,seqCAF:0,products:{tostada:1},last:id,lastVersion:1}));
+  await assertFails(setDoc(cd(stranger,A,'limits',date+'_'+'a'.repeat(64)),{used:1,last:id,lastVersion:1}));
+  await assertFails(setDoc(cd(stranger,A,'privateOrders',id),{hash}));
+  await assertFails(setDoc(cd(stranger,A,'recovery',hash),{id}));
+});
