@@ -6,9 +6,9 @@ const password = 'E2e-test-password-123!';
 
 async function loginManagement(page) {
   await page.goto(`/gestion/?centro=${center}`);
-  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
-  await page.locator('#email').fill(email);
-  await page.locator('#pw').fill(password);
+  await expect(page.getByRole('heading', { name: 'Acceso a Gestión' })).toBeVisible();
+  await page.getByLabel('Correo electrónico').fill(email);
+  await page.getByLabel('Contraseña').fill(password);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page.getByRole('button', { name: 'Escanear QR' })).toBeVisible({ timeout: 20_000 });
 }
