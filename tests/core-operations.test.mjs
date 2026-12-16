@@ -33,7 +33,7 @@ test('transacción de entrega impide una segunda entrega del mismo pedido',async
   let stored=structuredClone(order);
   const reference=(...parts)=>parts.join('/');
   const transact=fn=>fn({
-    get:async ref=>ref.startsWith('days/')?({exists:true,data:()=>structuredClone(day)}):({exists:!!stored,data:()=>structuredClone(stored)}),
+    get:async ref=>ref.startsWith('days/')?({exists:()=>true,data:()=>structuredClone(day)}):({exists:()=>!!stored,data:()=>structuredClone(stored)}),
     set:(_ref,value)=>{stored=structuredClone(value)}
   });
   const args={transact,reference,timestamp:()=>new Date('2026-12-16T10:00:00Z'),id:order.id,date,zone:'all',station:'puesto-1'};
