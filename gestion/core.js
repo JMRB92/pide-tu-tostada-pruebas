@@ -99,6 +99,14 @@ export function rapidDelivery(o,d,{date,zone='all',station='',confirmedAmount}={
  return {kind:'paid',message:'Entregado y pagado',next,amount};
 }
 
+export const ARCHIVE_LOCK_MS=10*60*1000;
+export function archiveLeaseExpired(day,now=Date.now(),leaseMs=ARCHIVE_LOCK_MS){
+ if(day?.archiving!==true)return false;
+ const raw=day.archivingAt;
+ const at=typeof raw?.toMillis==='function'?raw.toMillis():typeof raw==='number'?raw:null;
+ return at===null||!Number.isFinite(at)||now-at>=leaseMs;
+}
+
 export function canArchiveDay(day,orders=[]){
  if(!day||day.open===true||day.archiving===true||day.archived===true)return false;
  return !orders.some(o=>{
