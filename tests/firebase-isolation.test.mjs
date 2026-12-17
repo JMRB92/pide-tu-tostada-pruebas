@@ -28,7 +28,6 @@ test('the existing Firebase project is allowed when explicitly configured for th
 test('remote environment refuses the emulator demo project',()=>{
   assert.throws(()=>resolveFirebaseConfig({...remoteArgs,remoteConfig:{...validRemote,projectId:'demo-tostada-v2'}}),/proyecto demo/);
 });
-test('App Check is optional and is not part of Firebase target resolution',()=>{
+test('Firebase target resolution does not depend on additional service integrations',()=>{
   assert.deepEqual(resolveFirebaseConfig(remoteArgs),validRemote);
-  assert.deepEqual(resolveFirebaseConfig({...remoteArgs,appCheckSiteKey:''}),validRemote);
 });

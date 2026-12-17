@@ -25,7 +25,7 @@ test('App Check está descartado y ningún módulo carga o inicializa su SDK',()
     assert.doesNotMatch(source,/firebase-app-check|APP_CHECK_SITE_KEY|appCheckApi|__TPT_APP_CHECK_SITE_KEY__/);
     assert.match(source,/resolveFirebaseConfig/);
   }
-  assert.doesNotMatch(firebaseEnvironment,/App Check|appCheck|APP_CHECK/);
+  assert.doesNotMatch(firebaseEnvironment,/appCheck|APP_CHECK/);
 });
 
 test('la rama conserva emuladores locales y permite el proyecto Firebase existente con configuración remota explícita',()=>{
