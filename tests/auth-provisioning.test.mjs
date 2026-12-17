@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 
 const provisioning=readFileSync('gestion/multicenter.js','utf8');
 const portal=readFileSync('gestion/portal.js','utf8');
@@ -20,12 +20,18 @@ test('el alta de responsables no expone la contraseña temporal y obliga a estab
   assert.doesNotMatch(rules,/before\.mustChange==true && next\.mustChange==false/);
 });
 
-test('App Check está descartado y ningún módulo carga o inicializa su SDK',()=>{
+test('App Check está completamente retirado de los módulos y páginas',()=>{
   for(const source of [provisioning,student]){
     assert.doesNotMatch(source,/firebase-app-check|APP_CHECK_SITE_KEY|appCheckApi|__TPT_APP_CHECK_SITE_KEY__/);
     assert.match(source,/resolveFirebaseConfig/);
   }
   assert.doesNotMatch(firebaseEnvironment,/appCheck|APP_CHECK/);
+  for(const path of ['alumnado/index.html','gestion/index.html']){
+    assert.doesNotMatch(readFileSync(path,'utf8'),/app-check-config/);
+  }
+  assert.equal(existsSync('APP_CHECK_SETUP.md'),false);
+  assert.equal(existsSync('alumnado/app-check-config.js'),false);
+  assert.equal(existsSync('gestion/app-check-config.js'),false);
 });
 
 test('la rama conserva emuladores locales y permite el proyecto Firebase existente con configuración remota explícita',()=>{
