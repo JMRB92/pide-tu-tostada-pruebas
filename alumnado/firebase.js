@@ -7,8 +7,6 @@ import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromS
 import {resolveFirebaseConfig} from '../shared/firebase-config.js';
 import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits,retryContention} from './core.js';
 const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
-const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
-const appCheckApi=!localDevelopment&&APP_CHECK_SITE_KEY?await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js'):null;
 const firebaseConfig=resolveFirebaseConfig({
  localDevelopment,
  localConfig:{apiKey:'emulator-only-key',authDomain:'localhost',projectId:'demo-tostada-v2',storageBucket:'demo-tostada-v2.appspot.com',messagingSenderId:'0',appId:'1:0:web:local-alumnado'},
@@ -16,7 +14,6 @@ const firebaseConfig=resolveFirebaseConfig({
  environment:window.__TPT_FIREBASE_ENV__,
 });
 const app=initializeApp(firebaseConfig, 'tostada-alumnado-pruebas-v129');
-if(appCheckApi)appCheckApi.initializeAppCheck(app,{provider:new appCheckApi.ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
 export const auth=initializeAuth(app,{persistence:browserLocalPersistence}),db=getFirestore(app);
 if(localDevelopment){
  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});

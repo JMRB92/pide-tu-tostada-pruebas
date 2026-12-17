@@ -13,9 +13,9 @@
 - No se ha incorporado ninguna configuración pública real ni se ha conectado este repositorio a Firebase remoto en este cambio.
 - No ejecutar las suites de Emulator contra el proyecto remoto ni desplegar reglas desde esta rama.
 
-## App Check
+## App Check: descartado
 
-App Check es opcional. Si se configura una site key pública reCAPTCHA v3, se carga e inicializa el SDK; si está vacía, la aplicación continúa sin cargar App Check. No se usa Enterprise y no se activa Enforcement. Nunca añadir secret keys al repositorio.
+App Check no se utiliza en este proyecto ni forma parte de la configuración pendiente. La aplicación no carga ni inicializa su SDK y no requiere site keys, proveedores, reCAPTCHA Enterprise ni Enforcement. No añadir esta integración en futuras tareas salvo una nueva decisión expresa.
 
 ## Identidad y datos
 

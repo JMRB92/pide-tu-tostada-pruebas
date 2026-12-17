@@ -5,7 +5,7 @@ const BLOCKED_PROJECT_IDS = new Set(['demo-tostada-v2']);
  * Resolve Firebase without an implicit remote fallback.
  * Local development is emulator-only. Remote configuration must be explicit;
  * the existing pide-tu-tostada project is allowed when deliberately configured.
- * App Check is an optional additional layer, not a startup requirement.
+ * App Check is deliberately not used by this application.
  */
 export function resolveFirebaseConfig({ localDevelopment, localConfig, remoteConfig, environment }) {
   if (localDevelopment) return localConfig;

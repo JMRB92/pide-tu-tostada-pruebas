@@ -20,16 +20,12 @@ test('el alta de responsables no expone la contraseña temporal y obliga a estab
   assert.doesNotMatch(rules,/before\.mustChange==true && next\.mustChange==false/);
 });
 
-test('App Check es opcional y el SDK ni siquiera se carga si no hay site key',()=>{
+test('App Check está descartado y ningún módulo carga o inicializa su SDK',()=>{
   for(const source of [provisioning,student]){
-    assert.match(source,/await import\('https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-app-check\.js'\)/);
-    assert.match(source,/if\(appCheckApi\)appCheckApi\.initializeAppCheck\(app/);
+    assert.doesNotMatch(source,/firebase-app-check|APP_CHECK_SITE_KEY|appCheckApi|__TPT_APP_CHECK_SITE_KEY__/);
     assert.match(source,/resolveFirebaseConfig/);
   }
-  assert.match(provisioning,/window\.__TPT_APP_CHECK_SITE_KEY__/);
-  assert.match(student,/window\.__TPT_APP_CHECK_SITE_KEY__/);
-  assert.match(provisioning,/if\(appCheckApi\)appCheckApi\.initializeAppCheck\(secondary/);
-  assert.doesNotMatch(firebaseEnvironment,/appCheckSiteKey/);
+  assert.doesNotMatch(firebaseEnvironment,/App Check|appCheck|APP_CHECK/);
 });
 
 test('la rama conserva emuladores locales y permite el proyecto Firebase existente con configuración remota explícita',()=>{
