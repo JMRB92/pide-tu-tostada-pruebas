@@ -5,9 +5,9 @@ import {resolveFirebaseConfig} from '../shared/firebase-config.js';
 const localConfig={projectId:'demo-tostada-v2'};
 const validRemote={
   apiKey:'public-test-api-key',
-  authDomain:'pide-tu-tostada.firebaseapp.com',
-  projectId:'pide-tu-tostada',
-  storageBucket:'pide-tu-tostada.appspot.com',
+  authDomain:'test-tostada-v2.firebaseapp.com',
+  projectId:'test-tostada-v2',
+  storageBucket:'test-tostada-v2.appspot.com',
   messagingSenderId:'123456789',
   appId:'1:123456789:web:abcdef'
 };
@@ -22,12 +22,14 @@ test('remote environment refuses an unspecified environment',()=>{
 test('remote environment refuses missing Firebase config fields',()=>{
   assert.throws(()=>resolveFirebaseConfig({...remoteArgs,remoteConfig:{...validRemote,appId:''}}),/appId/);
 });
-test('the existing Firebase project is allowed when explicitly configured for the test app',()=>{
-  assert.equal(resolveFirebaseConfig(remoteArgs).projectId,'pide-tu-tostada');
+test('test environment accepts only an explicit non-production Firebase project',()=>{
+  assert.equal(resolveFirebaseConfig(remoteArgs).projectId,'test-tostada-v2');
+  assert.throws(()=>resolveFirebaseConfig({...remoteArgs,remoteConfig:{...validRemote,projectId:'pide-tu-tostada'}}),/proyecto productivo/);
 });
 test('remote environment refuses the emulator demo project',()=>{
   assert.throws(()=>resolveFirebaseConfig({...remoteArgs,remoteConfig:{...validRemote,projectId:'demo-tostada-v2'}}),/proyecto demo/);
 });
-test('Firebase target resolution does not depend on additional service integrations',()=>{
-  assert.deepEqual(resolveFirebaseConfig(remoteArgs),validRemote);
+test('production environment accepts only the configured production project',()=>{
+  assert.equal(resolveFirebaseConfig({...remoteArgs,environment:'production',remoteConfig:{...validRemote,projectId:'pide-tu-tostada'}}).projectId,'pide-tu-tostada');
+  assert.throws(()=>resolveFirebaseConfig({...remoteArgs,environment:'production',remoteConfig:{...validRemote,projectId:'otro-proyecto'}}),/solo puede conectar/);
 });
