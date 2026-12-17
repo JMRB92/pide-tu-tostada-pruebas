@@ -15,9 +15,20 @@
 4. Crear Firestore en el proyecto nuevo y desplegar allí firestore.rules. No reutilizar ni copiar datos personales del proyecto compartido.
 5. Completar en alumnado/app-check-config.js y gestion/app-check-config.js la configuración pública de la app web correspondiente: apiKey, authDomain, projectId, storageBucket, messagingSenderId y appId. Mantener __TPT_FIREBASE_ENV__='test'.
 6. Registrar ambas apps en App Check con reCAPTCHA v3 y dominios reales. Introducir cada site key pública en su archivo correspondiente. Las secret keys se configuran solo en Firebase Console; nunca en Git, HTML, JavaScript ni CI.
-7. Crear la cuenta superadministradora inicial en Authentication del proyecto nuevo. Su UID será distinto al del proyecto anterior: actualizar coordinadamente el UID SUPER de gestion/multicenter.js, la función admin() de firestore.rules y los fixtures de pruebas que lo utilicen. No se puede asumir que las cuentas ni UID del proyecto anterior existan en el nuevo.
+7. Crear la cuenta superadministradora inicial en Authentication del proyecto nuevo y obtener su UID real. No reutilizar ni asumir el UID del proyecto anterior. Antes de validar o dar acceso al entorno, sustituir el UID de forma coordinada en todos estos puntos, usando exactamente el mismo valor:
+   - `gestion/multicenter.js`: constante exportada `SUPER`, utilizada para autorizar operaciones de superadministración.
+   - `gestion/firebase.js`: constante exportada `ADMIN_UID`, usada por la interfaz y la lógica de Gestión para reconocer al administrador.
+   - `firestore.rules`: función `admin()`, que debe comprobar el mismo UID para las operaciones privilegiadas.
+   - Fixtures, datos semilla y pruebas de `tests/` que representen al superadministrador; revisar también las pruebas de reglas del emulador para evitar que una identidad antigua siga autorizada o que la nueva quede bloqueada.
+   Hacer el cambio como una única actualización coordinada, revisar que no queden referencias al UID anterior en esos usos y ejecutar la suite completa (unitarias, reglas Auth/Firestore Emulator y E2E). No modificar ni desplegar reglas en el proyecto compartido.
 8. Inicializar los documentos de configuración/directorio y los centros ficticios que necesite la aplicación en el Firestore nuevo. No importar pedidos, perfiles ni datos reales.
 9. Ejecutar las suites de Emulator y después pruebas remotas controladas contra el proyecto de pruebas, nunca contra el proyecto compartido. Mantener App Check enforcement desactivado durante la validación.
+
+## Coordinación de identidad superadministradora
+
+El UID es específico de cada proyecto Firebase. En el futuro proyecto de pruebas, `SUPER`, `ADMIN_UID` y `admin()` deben apuntar al mismo UID recién creado. La sustitución debe incluir los fixtures y pruebas que dependan de esa identidad, y validarse en conjunto antes de usar el entorno remoto. No mantener dos constantes distintas ni actualizar solo la interfaz o solo las reglas: cualquier discrepancia puede dejar operaciones legítimas bloqueadas o privilegios incoherentes. El UID no es una secret key, pero debe tratarse como dato de configuración de seguridad y no copiarse desde producción por comodidad.
+
+La rama actual conserva el UID de referencia usado por los fixtures locales; esta documentación describe el cambio futuro cuando exista el proyecto independiente. No se ha cambiado ahora ningún UID, regla ni fixture para simular una cuenta Firebase que todavía no existe.
 
 ## Hosting
 
