@@ -3,7 +3,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase
 import {connectAuthEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {connectFirestoreEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {initializeAuth,browserLocalPersistence,browserSessionPersistence,inMemoryPersistence,signInAnonymously,signInWithEmailAndPassword,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp,increment} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {resolveFirebaseConfig} from '../shared/firebase-config.js';
 import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits,retryContention} from './core.js';
 const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
@@ -69,12 +69,27 @@ export async function saveOrder(input,{existingId=null,secret=null,admin=false,o
    const next=mode==='cancel'?{...old,clientVersion:VERSION,cancelled:true,cancelReason:admin?(input.reason||'Cafetería'):'Alumno',version:old.version+1,updatedAt:serverTimestamp()}:{id,clientVersion:VERSION,owner:old?.owner||uid,date,zone,seq:old?.seq||0,name,surname,course:person.course,group:person.group,identity:ident,quotaKey:qkey,units,initialPrices:units.map(p=>day.products[p].price),notes:input.notes||'',allergy:day.allergyEnabled?input.allergy||'':'',prepared:[],paid:{},incident:false,incidentReason:'',cancelled:false,cancelReason:'',createdAt:old?.createdAt||serverTimestamp(),updatedAt:serverTimestamp(),version:old?old.version+1:1,test:false};
    if(old&&old.cancelled&&mode!=='cancel')throw Error('Pedido cancelado.');
    if(!admin&&old&&mode!=='cancel'&&(old.name!==name||old.surname!==surname||old.course!==person.course||old.group!==person.group))throw Error('No se permite cambiar la identidad.');
-   const ledgers={};for(const d of dates)ledgers[d]=data(await tx.get(ref('daily',d)),emptyLedger());
-   const keys=[...new Set([next.quotaKey,old?.quotaKey].filter(Boolean))],quotas={};for(const k of keys)quotas[k]=data(await tx.get(ref('limits',k)),{used:0,last:'',lastVersion:0});
+   const ledgersBefore={},ledgers={};for(const d of dates){ledgersBefore[d]=data(await tx.get(ref('daily',d)),emptyLedger());ledgers[d]=structuredClone(ledgersBefore[d]);}
+   const keys=[...new Set([next.quotaKey,old?.quotaKey].filter(Boolean))],quotasBefore={},quotas={};for(const k of keys){quotasBefore[k]=data(await tx.get(ref('limits',k)),{used:0,last:'',lastVersion:0});quotas[k]={...quotasBefore[k]};}
    for(const d of dates){const l=applyLedger(ledgers[d],old,next,d);if(active(next)&&next.date===d)checkCapacity(l,dayDocs[d]);ledgers[d]=l;}
    if(!old||old.date!==next.date||old.zone!==next.zone)next.seq=ledgers[next.date]['seq'+next.zone];
    for(const k of keys){const q=quotas[k];const delta=(next&&next.quotaKey===k?reservedUnits(next).length:0)-(old&&old.quotaKey===k?reservedUnits(old).length:0);q.used+=delta;q.last=id;q.lastVersion=next.version;if(q.used<0)throw Error('Contador de alumno inconsistente.');if(delta>0&&q.used>Math.min(day.limitUser,MAX_UNITS)&&!admin)throw Error('Has alcanzado el límite diario.');}
-   for(const d of dates)tx.set(ref('daily',d),ledgers[d]);for(const k of keys)tx.set(ref('limits',k),quotas[k]);
+   for(const d of dates){
+     const before=ledgersBefore[d],after=ledgers[d],products={};
+     for(const product of new Set([...Object.keys(before.products||{}),...Object.keys(after.products||{})])){
+       const delta=(after.products?.[product]||0)-(before.products?.[product]||0);
+       if(delta)products[product]=increment(delta);
+     }
+     tx.set(ref('daily',d),{
+       ESO:increment(after.ESO-before.ESO),CAF:increment(after.CAF-before.CAF),
+       seqESO:increment(after.seqESO-before.seqESO),seqCAF:increment(after.seqCAF-before.seqCAF),
+       products,last:id,lastVersion:next.version
+     },{merge:true});
+   }
+   for(const k of keys){
+     const before=quotasBefore[k],after=quotas[k];
+     tx.set(ref('limits',k),{used:increment(after.used-before.used),last:id,lastVersion:next.version},{merge:true});
+   }
    tx.set(orderRef,next);if(!old){tx.set(ref('privateOrders',id),{hash});tx.set(ref('recovery',hash),{id});}
    return next;
  }));

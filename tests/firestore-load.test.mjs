@@ -2,7 +2,7 @@ import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
-import {doc,collection,getDoc,getDocs,query,where,setDoc,runTransaction,serverTimestamp,Timestamp} from 'firebase/firestore';
+import {doc,collection,getDoc,getDocs,query,where,setDoc,runTransaction,serverTimestamp,Timestamp,increment} from 'firebase/firestore';
 import {commitRapidDelivery,retryContention} from '../gestion/core.js';
 
 const SUPER='YvonyUCyvEbBs18WWf8MiAUwWYu2';
@@ -83,11 +83,10 @@ async function submitSimulatedOrder(db,index,date=DATE){
       version:1,test:false
     };
     tx.set(dailyRef,{
-      ESO:ledger.ESO+1,CAF:ledger.CAF,seqESO:seq,seqCAF:ledger.seqCAF,
-      products:{...ledger.products,tostada:(ledger.products.tostada||0)+1},
-      last:id,lastVersion:1
-    });
-    tx.set(quotaRef,{used:quota.used+1,last:id,lastVersion:1});
+      ESO:increment(1),CAF:increment(0),seqESO:increment(1),seqCAF:increment(0),
+      products:{tostada:increment(1)},last:id,lastVersion:1
+    },{merge:true});
+    tx.set(quotaRef,{used:increment(1),last:id,lastVersion:1},{merge:true});
     tx.set(orderRef,order);
     tx.set(privateRef,{hash:secretHash});
     tx.set(recoveryRef,{id});
