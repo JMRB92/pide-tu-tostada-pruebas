@@ -3,14 +3,21 @@ import {initializeAuth,browserSessionPersistence,inMemoryPersistence,createUserW
 import {initializeAppCheck,ReCaptchaV3Provider} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
 import {connectFirestoreEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import {resolveFirebaseConfig} from '../shared/firebase-config.js';
 const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
-export const config={apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:localDevelopment?'demo-tostada-v2':'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:34b244d2513792c15ad3b2'};
+const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
+export const config=resolveFirebaseConfig({
+ localDevelopment,
+ localConfig:{apiKey:'emulator-only-key',authDomain:'localhost',projectId:'demo-tostada-v2',storageBucket:'demo-tostada-v2.appspot.com',messagingSenderId:'0',appId:'1:0:web:local-gestion'},
+ remoteConfig:window.__TPT_FIREBASE_CONFIG__,
+ environment:window.__TPT_FIREBASE_ENV__,
+ appCheckSiteKey:APP_CHECK_SITE_KEY
+});
 export const SUPER='YvonyUCyvEbBs18WWf8MiAUwWYu2';
 export const SANTA='tostada-pruebas-v129';
 export const INITIAL=[{id:SANTA,name:'IES Santa Eulalia',username:'iessantaeulalia'},{id:'ies-extremadura',name:'IES Extremadura',username:'iesextremadura'},{id:'ies-albarregas',name:'IES Albarregas',username:'iesalbarregas'}];
 export const app=initializeApp(config,'tostada-gestion-pruebas-v129');
-const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
-if(!localDevelopment){if(!APP_CHECK_SITE_KEY)throw new Error('App Check no está configurado. Registra esta aplicación web y define __TPT_APP_CHECK_SITE_KEY__ antes de utilizar Gestión.');initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});}
+if(!localDevelopment)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
 export const auth=initializeAuth(app,{persistence:browserSessionPersistence}),db=getFirestore(app);
 if(localDevelopment){
  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});

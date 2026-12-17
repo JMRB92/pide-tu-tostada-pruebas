@@ -5,11 +5,19 @@ import {connectFirestoreEmulator} from 'https://www.gstatic.com/firebasejs/11.10
 import {initializeAuth,browserLocalPersistence,browserSessionPersistence,inMemoryPersistence,signInAnonymously,signInWithEmailAndPassword,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {initializeAppCheck,ReCaptchaV3Provider} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
+import {resolveFirebaseConfig} from '../shared/firebase-config.js';
 import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits,retryContention} from './core.js';
 const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
-const app=initializeApp({apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:localDevelopment?'demo-tostada-v2':'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:71c638405997a74c5ad3b2'}, 'tostada-alumnado-pruebas-v129');
 const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
-if(!localDevelopment){if(!APP_CHECK_SITE_KEY)throw new Error('App Check no está configurado. Registra esta aplicación web y define __TPT_APP_CHECK_SITE_KEY__ antes de utilizar Alumnado.');initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});}
+const firebaseConfig=resolveFirebaseConfig({
+ localDevelopment,
+ localConfig:{apiKey:'emulator-only-key',authDomain:'localhost',projectId:'demo-tostada-v2',storageBucket:'demo-tostada-v2.appspot.com',messagingSenderId:'0',appId:'1:0:web:local-alumnado'},
+ remoteConfig:window.__TPT_FIREBASE_CONFIG__,
+ environment:window.__TPT_FIREBASE_ENV__,
+ appCheckSiteKey:APP_CHECK_SITE_KEY
+});
+const app=initializeApp(firebaseConfig, 'tostada-alumnado-pruebas-v129');
+if(!localDevelopment)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
 export const auth=initializeAuth(app,{persistence:browserLocalPersistence}),db=getFirestore(app);
 if(localDevelopment){
  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
