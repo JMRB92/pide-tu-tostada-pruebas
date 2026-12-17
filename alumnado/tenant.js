@@ -1,7 +1,7 @@
 // Enrutamiento multicentro. La autorización se comprueba en Firestore.
 export const LEGACY_CENTER='ies-santa-eulalia';
 export const centerId=v=>{if(typeof v!=='string'||!/^[a-z0-9][a-z0-9-]{1,63}$/.test(v))throw Error('Centro no válido');return v};
-export const scopedPath=(center,...path)=>['centers',centerId(center),...path.map(v=>{if(typeof v!=='string'||!v||v.includes('/'))throw Error('Ruta no válida');return v})];
+export const scopedPath=(center,...path)=>{const id=centerId(center),parts=path.map(v=>{if(typeof v!=='string'||!v||v.includes('/'))throw Error('Ruta no válida');return v});return id===LEGACY_CENTER?parts:['centers',id,...parts]};
 export const scopedLocal=(center,key)=>`tostada.center.${centerId(center)}.${key}`;
 export function destination(profile,requested){if(!profile||profile.active!==true)return null;if(profile.role==='superadmin')return requested?centerId(requested):null;if(!['admin','prep','delivery'].includes(profile.role))return null;const own=centerId(profile.center);return requested&&requested!==own?null:own;}
 export function centerLink(base,center,code){const url=new URL(base);if(url.protocol!=='https:')throw Error('Se requiere HTTPS');url.search='';url.hash='';if(center){const p=new URLSearchParams({centro:centerId(center)});if(code!==undefined){if(typeof code!=='string'||code.trim().length<10||code.length>128)throw Error('Código no válido');p.set('codigo',code.trim())}url.hash=p.toString()}return url.href;}
