@@ -80,11 +80,13 @@ export async function saveOrder(input,{existingId=null,secret=null,admin=false,o
        const delta=(after.products?.[product]||0)-(before.products?.[product]||0);
        if(delta)products[product]=increment(delta);
      }
-     tx.set(ref('daily',d),{
+     const patch={
        ESO:increment(after.ESO-before.ESO),CAF:increment(after.CAF-before.CAF),
        seqESO:increment(after.seqESO-before.seqESO),seqCAF:increment(after.seqCAF-before.seqCAF),
-       products,last:id,lastVersion:next.version
-     },{merge:true});
+       last:id,lastVersion:next.version
+     };
+     if(Object.keys(products).length)patch.products=products;
+     tx.set(ref('daily',d),patch,{merge:true});
    }
    for(const k of keys){
      const before=quotasBefore[k],after=quotas[k];
