@@ -173,6 +173,7 @@ test('dos pedidos simultáneos de la misma jornada conservan los contadores ató
   });
   assert.equal(results.length,2);
   assert.equal(new Set(results.map(x=>x.id)).size,2);
+  assert.equal(new Set(results.map(x=>x.seq)).size,2,'los números secuenciales no se duplican bajo concurrencia');
   const admin=env.authenticatedContext(SUPER).firestore();
   const ledger=await getDoc(scoped(admin,'daily',DATE2));
   assert.equal(ledger.data().ESO,3);
