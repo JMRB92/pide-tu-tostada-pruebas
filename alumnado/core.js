@@ -118,7 +118,7 @@ export function orderChanges(previous,next){const before=new Map(previous.map(o=
 
 // Only use for a new order whose document ID and recovery secret remain stable.
 // A failed acknowledgement may mean that the first write was already committed.
-export async function retryNewOrder(operation,{attempts=3,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random,initialDelayMs=0}={})
+export async function retryNewOrder(operation,{attempts=3,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random,initialDelayMs=0}={}){
  const transient=new Set(['aborted','unavailable','deadline-exceeded']);
  const jitter=Math.floor(Math.max(0,Math.min(2000,initialDelayMs||0))*random());
  if(jitter>0)await sleep(jitter);
