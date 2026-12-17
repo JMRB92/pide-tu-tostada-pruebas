@@ -4,20 +4,19 @@ import {connectAuthEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/fi
 import {connectFirestoreEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {initializeAuth,browserLocalPersistence,browserSessionPersistence,inMemoryPersistence,signInAnonymously,signInWithEmailAndPassword,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import {initializeAppCheck,ReCaptchaV3Provider} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
 import {resolveFirebaseConfig} from '../shared/firebase-config.js';
 import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits,retryContention} from './core.js';
 const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
 const APP_CHECK_SITE_KEY=window.__TPT_APP_CHECK_SITE_KEY__||'';
+const appCheckApi=!localDevelopment&&APP_CHECK_SITE_KEY?await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js'):null;
 const firebaseConfig=resolveFirebaseConfig({
  localDevelopment,
  localConfig:{apiKey:'emulator-only-key',authDomain:'localhost',projectId:'demo-tostada-v2',storageBucket:'demo-tostada-v2.appspot.com',messagingSenderId:'0',appId:'1:0:web:local-alumnado'},
  remoteConfig:window.__TPT_FIREBASE_CONFIG__,
  environment:window.__TPT_FIREBASE_ENV__,
- appCheckSiteKey:APP_CHECK_SITE_KEY
 });
 const app=initializeApp(firebaseConfig, 'tostada-alumnado-pruebas-v129');
-if(!localDevelopment)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
+if(appCheckApi)appCheckApi.initializeAppCheck(app,{provider:new appCheckApi.ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
 export const auth=initializeAuth(app,{persistence:browserLocalPersistence}),db=getFirestore(app);
 if(localDevelopment){
  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});

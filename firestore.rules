@@ -192,8 +192,8 @@ service cloud.firestore {
     let before=resource.data;
     let next=request.resource.data;
     return passwordSession() && request.auth.uid==uid && before.active==true && accountOK(next)
-      && next.diff(before).affectedKeys().hasOnly(['username','mustChange'])
-      && (next.mustChange==before.mustChange || (before.mustChange==true && next.mustChange==false))
+      && next.diff(before).affectedKeys().hasOnly(['username'])
+      && next.mustChange==before.mustChange
       && (next.username==before.username || (!existsAfter(aliasPath(before.username)) && getAfter(aliasPath(next.username)).data.uid==uid && getAfter(aliasPath(next.username)).data.email==before.email));
   }
   match /staffAccounts/{uid}{
@@ -221,7 +221,7 @@ service cloud.firestore {
   match /centers/{centerId} {
     function test_centerActive(){return get(/databases/$(database)/documents/centerDirectory/$(centerId)).data.active == true;}
     function test_signed(){return signed() && test_centerActive();}
-    function test_staff(){let account=get(/databases/$(database)/documents/staffAccounts/$(request.auth.uid)).data;return account.active==true && account.mustChange!=true && account.role=='admin' && account.center==centerId;}
+    function test_staff(){let account=get(/databases/$(database)/documents/staffAccounts/$(request.auth.uid)).data;return account.active==true && account.role=='admin' && account.center==centerId;}
     function test_admin(){return admin() || (signed() && request.auth.token.firebase.sign_in_provider=='password' && test_centerActive() && test_staff());}
     function test_p(c,id){return /databases/$(database)/documents/centers/$(centerId)/$(c)/$(id);}
     function test_member(){return test_signed() && get(/databases/$(database)/documents/centers/$(centerId)/members/$(request.auth.uid)).data.hash == get(/databases/$(database)/documents/centers/$(centerId)/config/private).data.hash;}

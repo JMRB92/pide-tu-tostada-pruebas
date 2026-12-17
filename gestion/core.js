@@ -119,14 +119,14 @@ export function canArchiveDay(day,orders=[]){
  });
 }
 
-// Concurrent transactions can be evaluated against a stale counter snapshot before
-// Firestore reports the conflict. Retry only permission-denied commits, with fresh reads;
-// validation failures remain failures and the operation ID keeps retries idempotent.
+// Retry only documented transient Firestore failures. Authorization denials and
+// validation errors are definitive and must never be retried as if they were contention.
 export async function retryContention(operation,{attempts=4,delayMs=20}={}){
+ const transient=new Set(['aborted','unavailable','deadline-exceeded']);
  for(let attempt=0;attempt<attempts;attempt++){
   try{return await operation()}
   catch(error){
-   if(error?.code!=='permission-denied'||attempt===attempts-1)throw error;
+   if(!transient.has(error?.code)||attempt===attempts-1)throw error;
    await new Promise(resolve=>setTimeout(resolve,delayMs*(attempt+1)));
   }
  }
@@ -152,12 +152,12 @@ export function orderChanges(previous,next){const before=new Map(previous.map(o=
 
 // Only use for a new order whose document ID and recovery secret remain stable.
 // A failed acknowledgement may mean that the first write was already committed.
-export async function retryNewOrder(operation,{attempts=3,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random,retryDenied=async()=>false,initialDelayMs=0}={}){
+export async function retryNewOrder(operation,{attempts=3,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random,initialDelayMs=0}={})
  const transient=new Set(['aborted','unavailable','deadline-exceeded']);
  const jitter=Math.floor(Math.max(0,Math.min(2000,initialDelayMs||0))*random());
  if(jitter>0)await sleep(jitter);
  for(let i=0;;i++){
-  try{return await operation();}catch(e){if(i+1>=attempts)throw e;const stale=e?.code==='permission-denied'&&await retryDenied();if(!stale&&!transient.has(e?.code))throw e;await sleep(Math.min(250*2**i,1500)+Math.floor(random()*(stale?1500:250)));}
+  try{return await operation();}catch(e){if(i+1>=attempts||!transient.has(e?.code))throw e;await sleep(Math.min(250*2**i,1500)+Math.floor(random()*250));}
  }
 }
 // Calendar publications are atomic with the configuration. Avoid republishing them

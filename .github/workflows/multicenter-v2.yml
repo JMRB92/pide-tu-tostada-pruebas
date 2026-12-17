@@ -4,7 +4,7 @@ on:
   push:
     branches: [v2-multicentro, main]
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -22,18 +22,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Synchronize and version npm lockfile
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          if ! git diff --quiet -- package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "build: lock browser E2E dependencies"
-            if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$GITHUB_HEAD_REF" == "hardening/definitiva-auth-appcheck" ]]; then
-              git push origin "HEAD:$GITHUB_HEAD_REF"
-            fi
-          fi
       - name: Install exact dependency graph
         run: npm ci --no-audit --no-fund
       - name: Install Chromium for E2E

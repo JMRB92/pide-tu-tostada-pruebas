@@ -6,29 +6,33 @@ const provisioning=readFileSync('gestion/multicenter.js','utf8');
 const portal=readFileSync('gestion/portal.js','utf8');
 const student=readFileSync('alumnado/firebase.js','utf8');
 const firebaseEnvironment=readFileSync('shared/firebase-config.js','utf8');
+const rules=readFileSync('firestore.rules','utf8');
 
-test('el alta de responsables no devuelve ni presenta contraseñas',()=>{
+test('el alta de responsables no expone la contraseña temporal y obliga a establecerla por correo',()=>{
   const body=provisioning.slice(provisioning.indexOf('export async function provision'),provisioning.indexOf('async function assign'));
+  const assign=provisioning.slice(provisioning.indexOf('async function assign'),provisioning.indexOf('export async function changeAlias'));
   assert.match(body,/sendPasswordResetEmail/);
   assert.match(body,/activationEmailSent:true/);
   assert.doesNotMatch(body,/password\s*:/i);
-  assert.doesNotMatch(portal,/a\.password|Copiar credenciales|Credenciales iniciales/);
+  assert.match(assign,/mustChange:false/);
+  assert.doesNotMatch(portal,/p\.mustChange/);
+  assert.match(rules,/next\.diff\(before\)\.affectedKeys\(\)\.hasOnly\(\['username'\]\)/);
+  assert.doesNotMatch(rules,/before\.mustChange==true && next\.mustChange==false/);
 });
 
-test('App Check falla de forma explícita fuera del desarrollo local si falta la site key',()=>{
+test('App Check es opcional y el SDK ni siquiera se carga si no hay site key',()=>{
   for(const source of [provisioning,student]){
-    assert.match(source,/initializeAppCheck\(app/);
+    assert.match(source,/await import\('https:\/\/www\.gstatic\.com\/firebasejs\/11\.10\.0\/firebase-app-check\.js'\)/);
+    assert.match(source,/if\(appCheckApi\)appCheckApi\.initializeAppCheck\(app/);
     assert.match(source,/resolveFirebaseConfig/);
-    assert.match(source,/APP_CHECK_SITE_KEY/);
   }
   assert.match(provisioning,/window\.__TPT_APP_CHECK_SITE_KEY__/);
   assert.match(student,/window\.__TPT_APP_CHECK_SITE_KEY__/);
-  assert.match(provisioning,/connectAuthEmulator\(a,'http:\/\/127\.0\.0\.1:9099'/);
-  assert.match(provisioning,/if\(!localDevelopment&&APP_CHECK_SITE_KEY\)initializeAppCheck\(secondary/);
-  assert.match(firebaseEnvironment,/if \(typeof appCheckSiteKey !== 'string'/);
+  assert.match(provisioning,/if\(appCheckApi\)appCheckApi\.initializeAppCheck\(secondary/);
+  assert.doesNotMatch(firebaseEnvironment,/appCheckSiteKey/);
 });
 
-test('los emuladores usan demo local y el remoto exige un proyecto independiente',()=>{
+test('la rama conserva emuladores locales y permite el proyecto Firebase existente con configuración remota explícita',()=>{
   assert.match(provisioning,/projectId:'demo-tostada-v2'/);
   assert.match(student,/projectId:'demo-tostada-v2'/);
   assert.match(provisioning,/remoteConfig:window\.__TPT_FIREBASE_CONFIG__/);

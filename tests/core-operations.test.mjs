@@ -134,24 +134,27 @@ test('un archivado interrumpido recupera el bloqueo vencido y respeta el bloqueo
   assert.equal(archiveLeaseExpired({archiving:true,archivingAt:{toMillis:()=>now-ARCHIVE_LOCK_MS-1}},now),true);
 });
 
-test('retryContention reintenta solo rechazos transitorios de permisos y no oculta validaciones',async()=>{
-  let calls=0;
-  const result=await retryContention(async()=>{
-    calls++;
-    if(calls<3){const error=new Error('stale counter snapshot');error.code='permission-denied';throw error;}
-    return 'committed';
-  },{attempts:3,delayMs:0});
-  assert.equal(result,'committed');
-  assert.equal(calls,3);
-  calls=0;
-  await assert.rejects(retryContention(async()=>{calls++;throw Object.assign(new Error('invalid basket'),{code:'invalid-argument'});},{attempts:4,delayMs:0}),/invalid basket/);
-  assert.equal(calls,1);
+test('retryContention reintenta solo errores transitorios documentados de Firestore',async()=>{
+  for(const [alias,fn] of [['gestión',retryContention],['alumnado',studentRetryContention]]){
+    let calls=0;
+    const result=await fn(async()=>{
+      calls++;
+      if(calls===1)throw Object.assign(new Error('transient Firestore failure'),{code:'aborted'});
+      if(calls===2)throw Object.assign(new Error('transient Firestore failure'),{code:'unavailable'});
+      if(calls===3)throw Object.assign(new Error('transient Firestore failure'),{code:'deadline-exceeded'});
+      return 'committed';
+    },{attempts:4,delayMs:0});
+    assert.equal(result,'committed',alias);
+    assert.equal(calls,4,alias);
+  }
 });
 
-
-test('el módulo de alumnado exporta el reintento de contención utilizado por Firestore',async()=>{
- let calls=0;
- const result=await studentRetryContention(async()=>{calls++;if(calls===1)throw Object.assign(new Error('stale snapshot'),{code:'permission-denied'});return 'ok';},{attempts:2,delayMs:0});
- assert.equal(result,'ok');
- assert.equal(calls,2);
+test('retryContention nunca reintenta denegaciones de permisos ni errores de validación',async()=>{
+  for(const fn of [retryContention,studentRetryContention]){
+    for(const code of ['permission-denied','failed-precondition','invalid-argument']){
+      let calls=0;
+      await assert.rejects(fn(async()=>{calls++;throw Object.assign(new Error(code),{code});},{attempts:4,delayMs:0}),new RegExp(code));
+      assert.equal(calls,1,code);
+    }
+  }
 });

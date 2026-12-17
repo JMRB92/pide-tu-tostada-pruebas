@@ -1,6 +1,6 @@
-// Configuración pública del proyecto Firebase EXCLUSIVO de pruebas.
-// Completar después de crear el proyecto independiente y registrar esta app web.
-// Estos valores identifican el proyecto; no incluir aquí secret keys.
+// Configuración pública opcional para ejecución remota de pruebas.
+// El proyecto existente pide-tu-tostada se puede configurar explícitamente aquí.
+// En CI y desarrollo local se utilizan exclusivamente los emuladores; no incluir secretos.
 window.__TPT_FIREBASE_ENV__='test';
 window.__TPT_FIREBASE_CONFIG__={
   apiKey:'',
@@ -10,5 +10,5 @@ window.__TPT_FIREBASE_CONFIG__={
   messagingSenderId:'',
   appId:''
 };
-// Site key pública reCAPTCHA v3 registrada para la app web de Gestión.
+// Site key pública reCAPTCHA v3 opcional; vacía significa App Check desactivado.
 window.__TPT_APP_CHECK_SITE_KEY__='';
