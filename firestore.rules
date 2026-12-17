@@ -4,7 +4,8 @@ service cloud.firestore {
   function signed(){return request.auth != null;}
   function admin(){return signed() && request.auth.uid == 'YvonyUCyvEbBs18WWf8MiAUwWYu2';}
   function p(c,id){return /databases/$(database)/documents/$(c)/$(id);}
-  function member(){return signed() && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.hash == get(/databases/$(database)/documents/config/private).data.hash;}
+  function legacyActive(){return !exists(p('centerDirectory','ies-santa-eulalia')) || get(p('centerDirectory','ies-santa-eulalia')).data.active==true;}
+  function member(){return signed() && legacyActive() && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.hash == get(/databases/$(database)/documents/config/private).data.hash;}
   function hex(s){return s is string && s.matches('^[0-9a-f]{64}$');}
   function day(d){return get(/databases/$(database)/documents/days/$(d)).data;}
   function open(d){return d.open && !d.get('archiving',false) && !d.get('archived',false) && request.time >= d.opensAt && request.time < d.cutoffAt && d.revision == get(/databases/$(database)/documents/config/main).data.revision;}
