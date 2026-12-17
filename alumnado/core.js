@@ -43,7 +43,7 @@ export const catalogueProducts=(d,category='all')=>sortedProducts(d).filter(([,p
 export const catalogueCourses=d=>Object.entries(d?.courses||{}).filter(([,c])=>!c.retired);
 
 export function dayConfig(master,day){const b=effective(master,day),s=b.settings;const weekend=[0,6].includes(new Date(day+'T12:00:00Z').getUTCDay());return {date:day,workStart:localInstant(day),workEnd:localInstant(addDays(day,1)),open:s.enabled&&(!weekend||s.weekend)&&!b.closed[day],products:b.products,courses:b.courses,zones:b.zones,categories:b.categories,limitUser:s.limitUser,limitDay:s.limitDay,limitESO:s.limitESO,limitCAF:s.limitCAF,allergyEnabled:s.allergyEnabled,editMinutes:s.editMinutes,opensAt:localInstant(addDays(day,-s.advance)),cutoffAt:localInstant(day,s.cutoff),editAt:localInstant(day,s.editCutoff),pickupStart:s.pickupStart,pickupEnd:s.pickupEnd,announcement:s.announcement,revision:master.revision||1}}
-export function priceOf(o,i,d){return Object.hasOwn(o.paid||{},String(i))?o.paid[i]:(d?.products?.[o.units[i]]?.price??o.initialPrices?.[i]??0)}
+export function priceOf(o,i,d){return Object.hasOwn(o.paid||{},String(i))?o.paid[i]:(o.initialPrices?.[i]??d?.products?.[o.units[i]]?.price??0)}
 export const paidTotal=o=>Object.values(o.paid||{}).reduce((a,b)=>a+b,0);
 export const total=(o,d)=>o.units.reduce((n,_,i)=>n+priceOf(o,i,d),0);
 export const remaining=(o,d)=>o.cancelled?0:total(o,d)-paidTotal(o);
@@ -118,12 +118,12 @@ export function orderChanges(previous,next){const before=new Map(previous.map(o=
 
 // Only use for a new order whose document ID and recovery secret remain stable.
 // A failed acknowledgement may mean that the first write was already committed.
-export async function retryNewOrder(operation,{attempts=3,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random,retryDenied=async()=>false,initialDelayMs=0}={}){
+export async function retryNewOrder(operation,{attempts=3,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random,initialDelayMs=0}={}){
  const transient=new Set(['aborted','unavailable','deadline-exceeded']);
  const jitter=Math.floor(Math.max(0,Math.min(2000,initialDelayMs||0))*random());
  if(jitter>0)await sleep(jitter);
  for(let i=0;;i++){
-  try{return await operation();}catch(e){if(i+1>=attempts)throw e;const stale=e?.code==='permission-denied'&&await retryDenied();if(!stale&&!transient.has(e?.code))throw e;await sleep(Math.min(250*2**i,1500)+Math.floor(random()*(stale?1500:250)));}
+  try{return await operation();}catch(e){if(i+1>=attempts||!transient.has(e?.code))throw e;await sleep(Math.min(250*2**i,1500)+Math.floor(random()*250));}
  }
 }
 // Calendar publications are atomic with the configuration. Avoid republishing them
@@ -175,3 +175,17 @@ export function deliveryLookup(o,d,{date,zone='all'}={}){
 }
 
 export function identityVariants(orders,adminUid=''){const key=s=>String(s||'').normalize('NFKC').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');const groups=new Map();for(const o of orders){if(o.cancelled||o.removed||o.test||o.staffCreated||!o.owner||o.owner===adminUid||!o.name||!o.surname||!o.id||!o.date||!o.course)continue;const k=[o.date,key(o.name),key(o.surname),o.course,o.group||''].join('|');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);}return [...groups.values()].filter(g=>new Set(g.map(o=>o.owner)).size>1&&new Set(g.map(o=>o.identity)).size>1&&g.every(o=>typeof o.identity==='string'&&o.identity)).map(g=>({kind:'variant',orders:g.map(o=>o.id)}));}
+
+// Retry only documented transient Firestore failures. Authorization denials and
+// validation errors are definitive and must never be retried as if they were contention.
+export async function retryContention(operation,{attempts=4,delayMs=20}={}){
+ const transient=new Set(['aborted','unavailable','deadline-exceeded']);
+ for(let attempt=0;attempt<attempts;attempt++){
+  try{return await operation()}
+  catch(error){
+   if(!transient.has(error?.code)||attempt===attempts-1)throw error;
+   await new Promise(resolve=>setTimeout(resolve,delayMs*(attempt+1)));
+  }
+ }
+ throw new Error('No se pudo completar la operación concurrente.');
+}

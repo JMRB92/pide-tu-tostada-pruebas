@@ -1,14 +1,24 @@
 import {LEGACY_CENTER,centerId,scopedPath,readCenterLink} from './tenant.js';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import {connectAuthEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import {connectFirestoreEmulator} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {initializeAuth,browserLocalPersistence,browserSessionPersistence,inMemoryPersistence,signInAnonymously,signInWithEmailAndPassword,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import {initializeAppCheck,ReCaptchaV3Provider} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js';
-import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits} from './core.js';
-const app=initializeApp({apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain:'pide-tu-tostada.firebaseapp.com',projectId:'pide-tu-tostada',storageBucket:'pide-tu-tostada.firebasestorage.app',messagingSenderId:'712646065207',appId:'1:712646065207:web:71c638405997a74c5ad3b2'}, 'tostada-alumnado-pruebas-v129');
-// Fill with the public reCAPTCHA v3 site key only after registering this web app in App Check.
-const APP_CHECK_SITE_KEY='';
-if(APP_CHECK_SITE_KEY)initializeAppCheck(app,{provider:new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),isTokenAutoRefreshEnabled:true});
+import {getFirestore,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp,increment} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import {resolveFirebaseConfig} from '../shared/firebase-config.js';
+import {VERSION,MAX_UNITS,today,identity,code,emptyLedger,applyLedger,checkCapacity,canEdit,active,normal,reservedUnits,retryContention} from './core.js';
+const localDevelopment=['localhost','127.0.0.1'].includes(location.hostname);
+const firebaseConfig=resolveFirebaseConfig({
+ localDevelopment,
+ localConfig:{apiKey:'emulator-only-key',authDomain:'localhost',projectId:'demo-tostada-v2',storageBucket:'demo-tostada-v2.appspot.com',messagingSenderId:'0',appId:'1:0:web:local-alumnado'},
+ remoteConfig:window.__TPT_FIREBASE_CONFIG__,
+ environment:window.__TPT_FIREBASE_ENV__,
+});
+const app=initializeApp(firebaseConfig, 'tostada-alumnado-pruebas-v129');
 export const auth=initializeAuth(app,{persistence:browserLocalPersistence}),db=getFirestore(app);
+if(localDevelopment){
+ connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
+ connectFirestoreEmulator(db,'127.0.0.1',8080);
+}
 export {signInAnonymously,signInWithEmailAndPassword,onAuthStateChanged,signOut,doc,collection,getDoc,getDocFromServer,getDocs,getDocsFromServer,documentId,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Timestamp};
 export const center=centerId(readCenterLink(location.hash)?.center||'tostada-pruebas-v129');
 export const ref=(...p)=>doc(db,...scopedPath(center,...p));
@@ -28,7 +38,7 @@ export async function saveOrder(input,{existingId=null,secret=null,admin=false,o
  const uid=auth.currentUser.uid,id=existingId||operationId||randomHex(), raw=existingId?null:(secret?cleanSecret(secret):randomHex()), hash=raw?await sha(raw):null;
  if(!existingId&&(!raw||raw.length!==32))throw Error('Identificador de solicitud inválido.');
  const orderRef=ref('orders',id);
- const result=await runTransaction(db,async tx=>{
+ const result=await retryContention(()=>runTransaction(db,async tx=>{
    // Missing random IDs can be checked; existing orders are restricted to owner or authorized recovery.
    let old=null;const existing=await tx.get(orderRef);old=data(existing,null);if(existingId&&!old)throw Error('Pedido eliminado.');if(!existingId&&old){if(!admin&&old.owner!==uid)throw Error('Solicitud no autorizada.');return old;}
    const date=mode==='cancel'?old.date:input.date;
@@ -56,15 +66,32 @@ export async function saveOrder(input,{existingId=null,secret=null,admin=false,o
    const next=mode==='cancel'?{...old,clientVersion:VERSION,cancelled:true,cancelReason:admin?(input.reason||'Cafetería'):'Alumno',version:old.version+1,updatedAt:serverTimestamp()}:{id,clientVersion:VERSION,owner:old?.owner||uid,date,zone,seq:old?.seq||0,name,surname,course:person.course,group:person.group,identity:ident,quotaKey:qkey,units,initialPrices:units.map(p=>day.products[p].price),notes:input.notes||'',allergy:day.allergyEnabled?input.allergy||'':'',prepared:[],paid:{},incident:false,incidentReason:'',cancelled:false,cancelReason:'',createdAt:old?.createdAt||serverTimestamp(),updatedAt:serverTimestamp(),version:old?old.version+1:1,test:false};
    if(old&&old.cancelled&&mode!=='cancel')throw Error('Pedido cancelado.');
    if(!admin&&old&&mode!=='cancel'&&(old.name!==name||old.surname!==surname||old.course!==person.course||old.group!==person.group))throw Error('No se permite cambiar la identidad.');
-   const ledgers={};for(const d of dates)ledgers[d]=data(await tx.get(ref('daily',d)),emptyLedger());
-   const keys=[...new Set([next.quotaKey,old?.quotaKey].filter(Boolean))],quotas={};for(const k of keys)quotas[k]=data(await tx.get(ref('limits',k)),{used:0,last:'',lastVersion:0});
+   const ledgersBefore={},ledgers={};for(const d of dates){ledgersBefore[d]=data(await tx.get(ref('daily',d)),emptyLedger());ledgers[d]=structuredClone(ledgersBefore[d]);}
+   const keys=[...new Set([next.quotaKey,old?.quotaKey].filter(Boolean))],quotasBefore={},quotas={};for(const k of keys){quotasBefore[k]=data(await tx.get(ref('limits',k)),{used:0,last:'',lastVersion:0});quotas[k]={...quotasBefore[k]};}
    for(const d of dates){const l=applyLedger(ledgers[d],old,next,d);if(active(next)&&next.date===d)checkCapacity(l,dayDocs[d]);ledgers[d]=l;}
    if(!old||old.date!==next.date||old.zone!==next.zone)next.seq=ledgers[next.date]['seq'+next.zone];
    for(const k of keys){const q=quotas[k];const delta=(next&&next.quotaKey===k?reservedUnits(next).length:0)-(old&&old.quotaKey===k?reservedUnits(old).length:0);q.used+=delta;q.last=id;q.lastVersion=next.version;if(q.used<0)throw Error('Contador de alumno inconsistente.');if(delta>0&&q.used>Math.min(day.limitUser,MAX_UNITS)&&!admin)throw Error('Has alcanzado el límite diario.');}
-   for(const d of dates)tx.set(ref('daily',d),ledgers[d]);for(const k of keys)tx.set(ref('limits',k),quotas[k]);
+   for(const d of dates){
+     const before=ledgersBefore[d],after=ledgers[d],products={};
+     for(const product of new Set([...Object.keys(before.products||{}),...Object.keys(after.products||{})])){
+       const delta=(after.products?.[product]||0)-(before.products?.[product]||0);
+       if(delta)products[product]=increment(delta);
+     }
+     const patch={
+       ESO:increment(after.ESO-before.ESO),CAF:increment(after.CAF-before.CAF),
+       seqESO:increment(after.seqESO-before.seqESO),seqCAF:increment(after.seqCAF-before.seqCAF),
+       last:id,lastVersion:next.version
+     };
+     if(Object.keys(products).length)patch.products=products;
+     tx.set(ref('daily',d),patch,{merge:true});
+   }
+   for(const k of keys){
+     const before=quotasBefore[k],after=quotas[k];
+     tx.set(ref('limits',k),{used:increment(after.used-before.used),last:id,lastVersion:next.version},{merge:true});
+   }
    tx.set(orderRef,next);if(!old){tx.set(ref('privateOrders',id),{hash});tx.set(ref('recovery',hash),{id});}
    return next;
- });
+ }));
  // Always wait for a server read after the atomic write before issuing a receipt.
  return {order:await readOrder(result.id),secret:raw?prettySecret(raw):secret};
 }

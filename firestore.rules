@@ -83,11 +83,9 @@ service cloud.firestore {
       && addedUnique(added,b,a,products) && removedUnique(removed,b,a);
   }
   function productCountersOK(b,a,prev,next,products,removed){
-    return prev.toSet().size()==prev.size() && next.toSet().size()==next.size()
-      ? uniqueDeltaOK(b,a,prev,next,products,removed)
-      : (a.diff(b).affectedKeys().hasOnly(next.concat(prev))
-          && (next.size()==0||productListOK(next,b,a,prev,next,products))
-          && (removed.size()==0||removedListOK(removed,b,a,prev)));
+    return a.diff(b).affectedKeys().hasOnly(next.concat(prev))
+      && (next.size()==0||productListOK(next,b,a,prev,next,products))
+      && (removed.size()==0||removedListOK(removed,b,a,prev));
   }
   function countersOK(a,b,o,old,conf,prev,next){
     let d=conf.date;
@@ -194,8 +192,8 @@ service cloud.firestore {
     let before=resource.data;
     let next=request.resource.data;
     return passwordSession() && request.auth.uid==uid && before.active==true && accountOK(next)
-      && next.diff(before).affectedKeys().hasOnly(['username','mustChange'])
-      && (next.mustChange==before.mustChange || (before.mustChange==true && next.mustChange==false))
+      && next.diff(before).affectedKeys().hasOnly(['username'])
+      && next.mustChange==before.mustChange
       && (next.username==before.username || (!existsAfter(aliasPath(before.username)) && getAfter(aliasPath(next.username)).data.uid==uid && getAfter(aliasPath(next.username)).data.email==before.email));
   }
   match /staffAccounts/{uid}{
@@ -305,26 +303,24 @@ service cloud.firestore {
         && test_addedUnique(added,b,a,products) && test_removedUnique(removed,b,a);
     }
     function test_productCountersOK(b,a,prev,next,products,removed){
-      return prev.toSet().size()==prev.size() && next.toSet().size()==next.size()
-        ? test_uniqueDeltaOK(b,a,prev,next,products,removed)
-        : (a.diff(b).affectedKeys().hasOnly(next.concat(prev))
-            && (next.size()==0||test_productListOK(next,b,a,prev,next,products))
-            && (removed.size()==0||test_removedListOK(removed,b,a,prev)));
+      return next.size()==1&&prev.size()==0&&removed.size()==0
+        ? a.diff(b).affectedKeys().hasOnly(next)&&a.get(next[0],0)==b.get(next[0],0)+1&&(products[next[0]].limit==0||a.get(next[0],0)<=products[next[0]].limit)
+        : a.diff(b).affectedKeys().hasOnly(next.concat(prev))&&(next.size()==0||test_productListOK(next,b,a,prev,next,products))&&(removed.size()==0||test_removedListOK(removed,b,a,prev));
     }
     function test_countersOK(a,b,o,old,conf,prev,next){
       let d=conf.date;
-      let oldESO=prev.size()>0&&old.zone=='ESO'?prev.size():0;
-      let oldCAF=prev.size()-oldESO;
-      let newESO=o.zone=='ESO'?next.size():0;
-      let newCAF=next.size()-newESO;
-      let bump=o.date==d&&(old==null||old.date!=d||old.zone!=o.zone);
-      return a.ESO==b.ESO+newESO-oldESO&&a.CAF==b.CAF+newCAF-oldCAF&&a.seqESO==b.seqESO+(bump&&o.zone=='ESO'?1:0)&&a.seqCAF==b.seqCAF+(bump&&o.zone=='CAF'?1:0)&&(o.date!=d||o.seq==(bump?a['seq'+o.zone]:old.seq))&&test_cap(a.ESO,b.ESO,conf.limitESO)&&test_cap(a.CAF,b.CAF,conf.limitCAF)&&test_cap(a.ESO+a.CAF,b.ESO+b.CAF,conf.limitDay);
+      return old==null
+        ? o.date==d&&a.ESO==b.ESO+(o.zone=='ESO'?next.size():0)&&a.CAF==b.CAF+(o.zone=='CAF'?next.size():0)&&a.seqESO==b.seqESO+(o.zone=='ESO'?1:0)&&a.seqCAF==b.seqCAF+(o.zone=='CAF'?1:0)&&o.seq is int&&o.seq>0&&test_cap(a.ESO,b.ESO,conf.limitESO)&&test_cap(a.CAF,b.CAF,conf.limitCAF)&&test_cap(a.ESO+a.CAF,b.ESO+b.CAF,conf.limitDay)
+        : (a.ESO==b.ESO+(o.zone=='ESO'?next.size():0)-(prev.size()>0&&old.zone=='ESO'?prev.size():0)&&a.CAF==b.CAF+(o.zone=='CAF'?next.size():0)-(prev.size()>0&&old.zone=='CAF'?prev.size():0)&&a.seqESO==b.seqESO+(o.date==d&&(old.date!=d||old.zone!=o.zone)&&o.zone=='ESO'?1:0)&&a.seqCAF==b.seqCAF+(o.date==d&&(old.date!=d||old.zone!=o.zone)&&o.zone=='CAF'?1:0)&&(o.date!=d||o.seq==((o.date==d&&(old.date!=d||old.zone!=o.zone))?a['seq'+o.zone]:old.seq))&&test_cap(a.ESO,b.ESO,conf.limitESO)&&test_cap(a.CAF,b.CAF,conf.limitCAF)&&test_cap(a.ESO+a.CAF,b.ESO+b.CAF,conf.limitDay));
     }
     function test_ledgerWrite(d){
       let a=request.resource.data;
-      let b=resource==null?{'ESO':0,'CAF':0,'seqESO':0,'seqCAF':0,'products':{}}:resource.data;
       let id=a.last;
-      let o=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id)).data;
+      let after=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id));
+      return after!=null&&test_ledgerWriteAfter(d,a,id,after.data);
+    }
+    function test_ledgerWriteAfter(d,a,id,o){
+      let b=resource==null?{'ESO':0,'CAF':0,'seqESO':0,'seqCAF':0,'products':{}}:resource.data;
       let old=test_oldOrder(id);
       let conf=test_day(d);
       let prev=old!=null&&old.date==d&&!old.cancelled?old.units:[];
@@ -335,7 +331,10 @@ service cloud.firestore {
     function test_quotaWrite(k){
       let a=request.resource.data;
       let id=a.last;
-      let o=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id)).data;
+      let after=getAfter(/databases/$(database)/documents/centers/$(centerId)/orders/$(id));
+      return after!=null&&test_quotaWriteAfter(k,a,id,after.data);
+    }
+    function test_quotaWriteAfter(k,a,id,o){
       let old=test_oldOrder(id);
       let before=resource==null?0:resource.data.used;
       let removed=old!=null&&!old.cancelled&&old.quotaKey==k?old.units.size():0;
@@ -369,14 +368,22 @@ service cloud.firestore {
         && (old.quotaKey==o.quotaKey || test_marked('limits',old.quotaKey,id,o.version));
     }
     function test_privateCreate(id){
-      let h=request.resource.data.hash;
-      let o=getAfter(test_p('orders',id)).data;
-      return request.resource.data.keys().hasOnly(['hash'])&&test_hex(h)&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('recovery',h)).data.id==id;
+      let after=getAfter(test_p('orders',id));
+      return after!=null&&test_privateCreateAfter(id,request.resource.data,after.data);
+    }
+    function test_privateCreateAfter(id,data,o){
+      let h=data.hash;
+      let recoveryAfter=getAfter(test_p('recovery',h));
+      return data.keys().hasOnly(['hash'])&&test_hex(h)&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&recoveryAfter!=null&&recoveryAfter.data.id==id;
     }
     function test_recoveryCreate(hash){
       let id=request.resource.data.id;
-      let o=getAfter(test_p('orders',id)).data;
-      return test_hex(hash)&&request.resource.data.keys().hasOnly(['id'])&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&getAfter(test_p('privateOrders',id)).data.hash==hash;
+      let after=getAfter(test_p('orders',id));
+      return after!=null&&test_recoveryCreateAfter(hash,id,request.resource.data,after.data);
+    }
+    function test_recoveryCreateAfter(hash,id,data,o){
+      let privateAfter=getAfter(test_p('privateOrders',id));
+      return test_hex(hash)&&data.keys().hasOnly(['id'])&&!exists(test_p('orders',id))&&o.owner==request.auth.uid&&o.version==1&&o.createdAt==request.time&&privateAfter!=null&&privateAfter.data.hash==hash;
     }
     match /system/status {allow get: if admin() || test_centerActive(); allow write: if test_admin();}
     match /system/studentReady {allow get: if admin() || test_centerActive(); allow write: if test_admin();}
@@ -384,12 +391,13 @@ service cloud.firestore {
     match /config/{id}{allow read,write: if test_admin();}
     match /members/{uid}{allow get: if test_admin()||(test_signed()&&request.auth.uid==uid);allow list,delete: if test_admin();allow create,update: if test_admin()||(test_signed()&&request.auth.uid==uid&&request.resource.data.keys().hasOnly(['hash','createdAt'])&&test_hex(request.resource.data.hash)&&request.resource.data.hash==get(test_p('config','private')).data.hash&&request.resource.data.createdAt==request.time);}
     match /days/{id}{allow get: if test_admin()||test_member();allow list,write: if test_admin();}
-    match /daily/{id}{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&test_signed()&&test_ledgerWrite(id));allow update: if test_admin()||(resource!=null&&test_signed()&&test_ledgerWrite(id));}
-    match /limits/{id}{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&test_signed()&&test_quotaWrite(id));allow update: if test_admin()||(resource!=null&&test_signed()&&test_quotaWrite(id));}
-    match /orders/{id}{allow get: if test_admin()||(test_member()&&(resource==null||resource.data.owner==request.auth.uid||test_freshGrant(id)));allow list,delete: if test_admin();allow create: if test_admin()||(resource==null&&test_member()&&test_createOrder(id));allow update: if test_admin()||(resource!=null&&test_member()&&test_editOrder(id));
+    // La autorización de miembro y centro se valida también en la escritura emparejada de orders; estos contadores solo aceptan el mismo commit atómico.
+    match /daily/{id}{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create,update: if test_admin()||(signed()&&test_ledgerWrite(id));}
+    match /limits/{id}{allow get: if test_admin()||test_member();allow list,delete: if test_admin();allow create,update: if test_admin()||(signed()&&test_quotaWrite(id));}
+    match /orders/{id}{allow get: if test_admin()||(test_member()&&(resource==null||resource.data.owner==request.auth.uid||test_freshGrant(id)));allow list,delete: if test_admin();allow create,update: if test_admin()||(test_member()&&(resource==null?test_createOrder(id):test_editOrder(id)));
       match /grants/{uid}{allow get: if test_admin();allow list,delete: if test_admin();allow create,update: if test_admin()||(test_member()&&uid==request.auth.uid&&request.resource.data.keys().hasOnly(['hash','at'])&&test_hex(request.resource.data.hash)&&request.resource.data.at==request.time&&request.resource.data.hash==get(test_p('privateOrders',id)).data.hash);}}
-    match /privateOrders/{id}{allow read,delete,update: if test_admin();allow create: if test_admin()||(test_signed()&&test_privateCreate(id));}
-    match /recovery/{hash}{allow get: if test_admin()||(test_member()&&test_hex(hash));allow list,update,delete: if test_admin();allow create: if test_admin()||(test_signed()&&test_recoveryCreate(hash));}
+    match /privateOrders/{id}{allow read,delete,update: if test_admin();allow create: if test_admin()||(signed()&&test_privateCreate(id));}
+    match /recovery/{hash}{allow get: if test_admin()||(test_member()&&test_hex(hash));allow list,update,delete: if test_admin();allow create: if test_admin()||(signed()&&test_recoveryCreate(hash));}
     match /statistics/{id}{allow read,write: if test_admin();}
     match /maintenance/{id}{allow read,write: if test_admin();}
     match /testOrders/{id}{allow read,write: if test_admin();}

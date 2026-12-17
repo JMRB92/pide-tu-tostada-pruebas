@@ -43,7 +43,7 @@ export const catalogueProducts=(d,category='all')=>sortedProducts(d).filter(([,p
 export const catalogueCourses=d=>Object.entries(d?.courses||{}).filter(([,c])=>!c.retired);
 
 export function dayConfig(master,day){const b=effective(master,day),s=b.settings;const weekend=[0,6].includes(new Date(day+'T12:00:00Z').getUTCDay());return {date:day,workStart:localInstant(day),workEnd:localInstant(addDays(day,1)),open:s.enabled&&(!weekend||s.weekend)&&!b.closed[day],products:b.products,courses:b.courses,zones:b.zones,categories:b.categories,limitUser:s.limitUser,limitDay:s.limitDay,limitESO:s.limitESO,limitCAF:s.limitCAF,allergyEnabled:s.allergyEnabled,editMinutes:s.editMinutes,opensAt:localInstant(addDays(day,-s.advance)),cutoffAt:localInstant(day,s.cutoff),editAt:localInstant(day,s.editCutoff),pickupStart:s.pickupStart,pickupEnd:s.pickupEnd,announcement:s.announcement,revision:master.revision||1}}
-export function priceOf(o,i,d){return Object.hasOwn(o.paid||{},String(i))?o.paid[i]:(d?.products?.[o.units[i]]?.price??o.initialPrices?.[i]??0)}
+export function priceOf(o,i,d){return Object.hasOwn(o.paid||{},String(i))?o.paid[i]:(o.initialPrices?.[i]??d?.products?.[o.units[i]]?.price??0)}
 export const paidTotal=o=>Object.values(o.paid||{}).reduce((a,b)=>a+b,0);
 export const total=(o,d)=>o.units.reduce((n,_,i)=>n+priceOf(o,i,d),0);
 export const remaining=(o,d)=>o.cancelled?0:total(o,d)-paidTotal(o);
@@ -99,13 +99,47 @@ export function rapidDelivery(o,d,{date,zone='all',station='',confirmedAmount}={
  return {kind:'paid',message:'Entregado y pagado',next,amount};
 }
 
-export async function commitRapidDelivery({transact,reference,timestamp,id,collection='orders',date,zone,station,confirmedAmount}){
+export const ARCHIVE_LOCK_MS=10*60*1000;
+export function archiveLeaseExpired(day,now=Date.now(),leaseMs=ARCHIVE_LOCK_MS){
+ if(day?.archiving!==true)return false;
+ const raw=day.archivingAt;
+ const at=typeof raw?.toMillis==='function'?raw.toMillis():typeof raw==='number'?raw:null;
+ return at===null||!Number.isFinite(at)||now-at>=leaseMs;
+}
+
+export function canArchiveDay(day,orders=[]){
+ if(!day||day.open===true||day.archiving===true||day.archived===true)return false;
+ return !orders.some(o=>{
+  if(!o||o.cancelled===true||o.removed===true)return false;
+  const units=Array.isArray(o.units)?o.units:[];
+  if(!units.length)return true;
+  const prepared=Array.isArray(o.prepared)?o.prepared:[];
+  const paid=o.paid&&typeof o.paid==='object'?Object.keys(o.paid).length:0;
+  return o.incident===true||String(o.allergy||'').trim().length>0||prepared.length<units.length||paid<units.length;
+ });
+}
+
+// Retry only documented transient Firestore failures. Authorization denials and
+// validation errors are definitive and must never be retried as if they were contention.
+export async function retryContention(operation,{attempts=4,delayMs=20}={}){
+ const transient=new Set(['aborted','unavailable','deadline-exceeded']);
+ for(let attempt=0;attempt<attempts;attempt++){
+  try{return await operation()}
+  catch(error){
+   if(!transient.has(error?.code)||attempt===attempts-1)throw error;
+   await new Promise(resolve=>setTimeout(resolve,delayMs*(attempt+1)));
+  }
+ }
+ throw new Error('No se pudo completar la operación concurrente.');
+}
+
+export async function commitRapidDelivery({transact,reference,timestamp,serverTimestamp:serverTimestampFn=timestamp,id,collection='orders',date,zone,station,actor='',confirmedAmount}){
  const r=reference(collection,id);
- return transact(async tx=>{const snap=await tx.get(r),o=snap.exists()?snap.data():null;
+ return retryContention(()=>transact(async tx=>{const snap=await tx.get(r),o=snap.exists()?snap.data():null;
  if(!o)return {...rapidDelivery(null,null,{date,zone}),before:null};
  const dd=await tx.get(reference('days',o.date));const res=rapidDelivery(o,dd.exists()?dd.data():null,{date,zone,station,confirmedAmount});
- if(res.kind==='paid')tx.set(r,{...res.next,deliveredAt:timestamp(),updatedAt:timestamp()});
- return {...res,before:o};});
+ if(res.kind==='paid'){const history=[...(o.paymentHistory||[]),...res.next.units.map((_,unit)=>({type:'payment',unit,amount:res.next.paid[String(unit)],reason:'Entrega mediante QR',at:timestamp(),by:actor,station}))];tx.set(r,{...res.next,paymentHistory:history,deliveredAt:serverTimestampFn(),lastPaymentAt:serverTimestampFn(),updatedAt:serverTimestampFn()})}
+ return {...res,before:o};}));
 }
 
 // Presentation paging, without modifying order data or the Firestore protocol.
@@ -118,12 +152,12 @@ export function orderChanges(previous,next){const before=new Map(previous.map(o=
 
 // Only use for a new order whose document ID and recovery secret remain stable.
 // A failed acknowledgement may mean that the first write was already committed.
-export async function retryNewOrder(operation,{attempts=3,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random,retryDenied=async()=>false,initialDelayMs=0}={}){
+export async function retryNewOrder(operation,{attempts=3,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random,initialDelayMs=0}={}){
  const transient=new Set(['aborted','unavailable','deadline-exceeded']);
  const jitter=Math.floor(Math.max(0,Math.min(2000,initialDelayMs||0))*random());
  if(jitter>0)await sleep(jitter);
  for(let i=0;;i++){
-  try{return await operation();}catch(e){if(i+1>=attempts)throw e;const stale=e?.code==='permission-denied'&&await retryDenied();if(!stale&&!transient.has(e?.code))throw e;await sleep(Math.min(250*2**i,1500)+Math.floor(random()*(stale?1500:250)));}
+  try{return await operation();}catch(e){if(i+1>=attempts||!transient.has(e?.code))throw e;await sleep(Math.min(250*2**i,1500)+Math.floor(random()*250));}
  }
 }
 // Calendar publications are atomic with the configuration. Avoid republishing them
