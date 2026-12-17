@@ -1,5 +1,5 @@
-const PREFIX="tostada-pruebas-alumnado-",CACHE=PREFIX+'206-hardening-1';
-const FILES=["./", "./index.html", "./style.css", "./core.js", "./tenant.js", "./app-check-config.js", "./firebase.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./student.js", "./michel.webp", "./bootstrap.js", "./qr-local.js"];
+const PREFIX="tostada-pruebas-alumnado-",CACHE=PREFIX+'206-hardening-2';
+const FILES=["./", "./index.html", "./style.css", "./core.js", "./tenant.js", "./firebase.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./student.js", "./michel.webp", "./bootstrap.js", "./qr-local.js"];
 const scope=new URL(self.registration.scope);
 const allowed=new Set(FILES.map(p=>new URL(p,scope).href));
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));

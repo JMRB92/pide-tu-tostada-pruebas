@@ -7,6 +7,8 @@ const portal=readFileSync('gestion/portal.js','utf8');
 const student=readFileSync('alumnado/firebase.js','utf8');
 const firebaseEnvironment=readFileSync('shared/firebase-config.js','utf8');
 const rules=readFileSync('firestore.rules','utf8');
+const studentWorker=readFileSync('alumnado/sw.js','utf8');
+const managementWorker=readFileSync('gestion/sw.js','utf8');
 
 test('el alta de responsables no expone la contraseña temporal y obliga a establecerla por correo',()=>{
   const body=provisioning.slice(provisioning.indexOf('export async function provision'),provisioning.indexOf('async function assign'));
@@ -32,6 +34,10 @@ test('App Check está completamente retirado de los módulos y páginas',()=>{
   assert.equal(existsSync('APP_CHECK_SETUP.md'),false);
   assert.equal(existsSync('alumnado/app-check-config.js'),false);
   assert.equal(existsSync('gestion/app-check-config.js'),false);
+  for(const worker of [studentWorker,managementWorker]){
+    assert.doesNotMatch(worker,/app-check-config/);
+    assert.match(worker,/206-hardening-2/);
+  }
 });
 
 test('la rama conserva emuladores locales y permite el proyecto Firebase existente con configuración remota explícita',()=>{
