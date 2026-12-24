@@ -11,7 +11,7 @@ test('test management frontend uses a unique Firebase app name', () => {
 });
 
 test('test student frontend uses a unique Firebase app name', () => {
-  assert.match(student, /initializeApp\([^;]+,'tostada-alumnado-pruebas-v129-test-isolated'\)/);
+  assert.match(student, /initializeApp\([^;]+,\s*'tostada-alumnado-pruebas-v129-test-isolated'\)/);
   assert.doesNotMatch(student, /'tostada-alumnado-pruebas-v129'/);
 });
 
