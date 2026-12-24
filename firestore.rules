@@ -1,3 +1,7 @@
+// FIRESTORE RULES OWNER: JMRB92/pide-tu-tostada-pruebas
+// Version: 2.0.0
+// Fecha: 2026-12-24
+// Única fuente autorizada de reglas. Los repos antiguos conservan copias solo como legacy no desplegable.
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
