@@ -1,0 +1,21 @@
+name: Firebase test auth isolation
+on:
+  push:
+    branches: [fix/firebase-auth-isolation-20261224]
+  pull_request:
+    paths:
+      - "gestion/multicenter.js"
+      - "alumnado/firebase.js"
+      - "tests/firebase-auth-isolation.test.mjs"
+      - ".github/workflows/firebase-auth-isolation.yml"
+permissions:
+  contents: read
+jobs:
+  auth-isolation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/firebase-auth-isolation.test.mjs
