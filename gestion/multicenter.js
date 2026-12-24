@@ -5,7 +5,7 @@ export const config={apiKey:'AIzaSyA76crz6KOwbfzzBsIOr6HDD6uAYT6prVI',authDomain
 export const SUPER='YvonyUCyvEbBs18WWf8MiAUwWYu2';
 export const SANTA='tostada-pruebas-v129';
 export const INITIAL=[{id:SANTA,name:'IES Santa Eulalia',username:'iessantaeulalia'},{id:'ies-extremadura',name:'IES Extremadura',username:'iesextremadura'},{id:'ies-albarregas',name:'IES Albarregas',username:'iesalbarregas'}];
-const app=initializeApp(config,'tostada-gestion-pruebas-v129');
+const app=initializeApp(config,'tostada-gestion-pruebas-v129-test-isolated');
 export const auth=initializeAuth(app,{persistence:browserSessionPersistence}),db=getFirestore(app);
 export {signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,updatePassword,updateProfile,EmailAuthProvider,reauthenticateWithCredential};
 export const globalRef=(...p)=>doc(db,...p);
